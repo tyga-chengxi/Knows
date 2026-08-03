@@ -1,0 +1,258 @@
+<template>
+  <div class="chat-container">
+    <!-- 顶部栏 -->
+    <div class="chat-header">
+      <div class="header-left">
+        <el-button text icon="ArrowLeft" @click="goBack" />
+        <span class="header-title">{{ roleName || 'AI面试' }}</span>
+        <el-tag v-if="difficultyLevel" size="small" type="warning">
+          难度 {{ difficultyLevel }}
+        </el-tag>
+        <el-tag v-if="pressureMode === '1'" size="small" type="danger">
+          压力模式
+        </el-tag>
+      </div>
+      <div class="header-right">
+        <el-dropdown trigger="click" @command="handleContextMenu">
+          <el-button text icon="MoreFilled" />
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="clear">清空上下文</el-dropdown-item>
+              <el-dropdown-item command="end" divided>结束面试</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
+    </div>
+
+    <!-- 消息列表 -->
+    <div class="chat-messages" ref="messagesRef">
+      <div v-if="!messages.length" class="chat-empty">
+        <el-empty description="面试即将开始，请发送第一条消息" />
+      </div>
+      <ChatMessage
+        v-for="(msg, idx) in messages"
+        :key="idx"
+        :sender="msg.sender"
+        :content="msg.content"
+        :created-at="msg.createdAt"
+        :question-score="msg.questionScore"
+        :suggestion="msg.suggestion"
+        :role-name="roleName"
+      />
+      <!-- 流式渲染占位 -->
+      <div v-if="streaming" class="chat-streaming">
+        <ChatMessage
+          sender="a"
+          :content="streamContent"
+          :role-name="roleName"
+        />
+      </div>
+    </div>
+
+    <!-- 输入区 -->
+    <ChatInput
+      ref="inputRef"
+      :disabled="!sessionId || streaming || ended"
+      @send="handleSend"
+    />
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, MoreFilled } from '@element-plus/icons-vue'
+import { ElMessageBox, ElMessage } from 'element-plus'
+import ChatMessage from './components/ChatMessage.vue'
+import ChatInput from './components/ChatInput.vue'
+import { getChatHistory, clearChatContext, endSession, createSession } from '@/api/knows/chat'
+import { requestStream } from '@/utils/stream'
+
+const route = useRoute()
+const router = useRouter()
+
+const sessionId = ref(route.params.sessionId || '')
+const roleName = ref('资深后端开发')
+const difficultyLevel = ref(4)
+const pressureMode = ref('1')
+const messages = ref([])
+const streaming = ref(false)
+const streamContent = ref('')
+const ended = ref(false)
+const messagesRef = ref(null)
+const inputRef = ref(null)
+
+/** 加载会话历史 */
+async function loadHistory() {
+  if (!sessionId.value) return
+  try {
+    const res = await getChatHistory(sessionId.value)
+    if (res.data) {
+      messages.value = res.data.messages || []
+      roleName.value = res.data.roleName || roleName.value
+      difficultyLevel.value = res.data.difficultyLevel
+      pressureMode.value = res.data.pressureMode
+    }
+  } catch (e) {
+    // 新会话没有历史，忽略
+  }
+}
+
+/** 发送消息（SSE 流式） */
+async function handleSend(content) {
+  // 没有 sessionId 时自动创建
+  if (!sessionId.value) {
+    try {
+      // 从路由参数或 localStorage 获取 roleId
+      const roleId = route.query.roleId || localStorage.getItem('currentRoleId') || 1
+      const res = await createSession(roleId)
+      sessionId.value = res.data.sessionId
+      roleName.value = res.data.roleName || roleName.value
+      // 更新URL
+      router.replace({ params: { sessionId: sessionId.value } })
+    } catch (e) {
+      ElMessage.error('创建会话失败')
+      return
+    }
+  }
+
+  // 添加用户消息到列表
+  messages.value.push({
+    sender: 'u',
+    content: content,
+    createdAt: new Date().toISOString()
+  })
+  scrollToBottom()
+
+  // 开始流式请求
+  streaming.value = true
+  streamContent.value = ''
+
+  await requestStream({
+    sessionId: sessionId.value,
+    content: content,
+    onStart: () => {
+      streaming.value = true
+      scrollToBottom()
+    },
+    onToken: (token) => {
+      streamContent.value += token
+      scrollToBottom()
+    },
+    onEnd: (result) => {
+      // 流结束，把流内容转为正式消息
+      messages.value.push({
+        sender: 'a',
+        content: streamContent.value,
+        questionScore: result.questionScore || null,
+        suggestion: result.suggestion || '',
+        createdAt: new Date().toISOString()
+      })
+      streamContent.value = ''
+      streaming.value = false
+      scrollToBottom()
+    },
+    onError: (error) => {
+      ElMessage.error('AI响应异常: ' + error.message)
+      streaming.value = false
+    }
+  })
+}
+
+/** 清空上下文 */
+async function handleContextMenu(command) {
+  if (command === 'clear') {
+    ElMessageBox.confirm(
+      '请选择清空方式：',
+      '清空上下文',
+      {
+        distinguishCancelAndClose: true,
+        confirmButtonText: '全部清空',
+        cancelButtonText: '保留最近5轮',
+        type: 'warning'
+      }
+    ).then(async () => {
+      // 确认 = 全部清空
+      await clearChatContext({ sessionId: sessionId.value, mode: 'all' })
+      messages.value = []
+      ElMessage.success('已全部清空')
+    }).catch(async (action) => {
+      if (action === 'cancel') {
+        // 取消 = 保留最近5轮
+        await clearChatContext({ sessionId: sessionId.value, mode: 'recent', keepRounds: 5 })
+        await loadHistory()
+        ElMessage.success('已保留最近5轮')
+      }
+    })
+  } else if (command === 'end') {
+    ElMessageBox.confirm('确认结束当前面试？').then(async () => {
+      await endSession(sessionId.value)
+      ended.value = true
+      ElMessage.success('面试已结束')
+    }).catch(() => {})
+  }
+}
+
+/** 返回 */
+function goBack() {
+  router.push('/knows/role')
+}
+
+/** 滚动到底部 */
+function scrollToBottom() {
+  nextTick(() => {
+    if (messagesRef.value) {
+      messagesRef.value.scrollTop = messagesRef.value.scrollHeight
+    }
+  })
+}
+
+onMounted(() => {
+  if (sessionId.value) {
+    loadHistory()
+  }
+  nextTick(() => inputRef.value?.focus())
+})
+</script>
+
+<style scoped>
+.chat-container {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 84px);
+  background: #f5f7fa;
+}
+.chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #fff;
+  border-bottom: 1px solid #e4e7ed;
+  flex-shrink: 0;
+}
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 16px;
+}
+.chat-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+.chat-streaming {
+  opacity: 0.8;
+}
+</style>

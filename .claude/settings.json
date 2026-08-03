@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install *)",
+      "Bash(mysql -u root -p200410 -h localhost knows -e \"SHOW TABLES;\")",
+      "Bash(mysql -u root -p200410 -h localhost knows -e ' *)",
+      "Bash(mysql -u root -p200410 -h localhost knows -e \"SELECT COUNT\\(*\\) FROM sys_role_menu WHERE role_id = 3;\")",
+      "Bash(mysql -u root -p200410 -h localhost knows -e \"SELECT * FROM sys_role_menu WHERE role_id = 3;\")",
+      "Bash(mysql -u root -p200410 -h localhost knows -e \"SELECT menu_id, menu_name, perms, menu_type FROM sys_menu WHERE menu_id IN \\(2000,2001,2002,2003,2004,2005\\);\")",
+      "Bash(mysql -u root -p200410 -h localhost knows -t -e \"SELECT menu_id, perms, menu_type, menu_name FROM sys_menu WHERE menu_id BETWEEN 2000 AND 2005;\")",
+      "Bash(mysql -u root -p200410 -h localhost knows -e \"SELECT menu_id, menu_name FROM sys_menu WHERE menu_id=2000 OR menu_id=2001;\")"
+    ]
+  }
+}
