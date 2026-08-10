@@ -189,7 +189,8 @@ async function startInterview(role) {
   try {
     localStorage.setItem('currentRoleId', role.roleId)
     const res = await createSession(role.roleId)
-    router.push('/knows/chat/' + res.data.sessionId)
+    // 动态菜单 path 无参数位，会话详情跳转走 query
+    router.push({ path: '/knows/chat', query: { sessionId: res.data.sessionId } })
   } catch (e) {
     proxy.$modal.msgError('创建会话失败')
   }

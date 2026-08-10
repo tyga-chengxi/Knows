@@ -42,10 +42,10 @@ export async function requestStream({ sessionId, content, onStart, onToken, onEn
         try {
           const parsed = JSON.parse(data)
           switch (parsed.type) {
-            case 'token':
+            case 'delta':
               onToken && onToken(parsed.content || '')
               break
-            case 'end':
+            case 'done':
               onEnd && onEnd(parsed)
               break
             case 'error':
@@ -62,7 +62,7 @@ export async function requestStream({ sessionId, content, onStart, onToken, onEn
     if (buffer.trim()) {
       try {
         const parsed = JSON.parse(buffer.replace(/^data:/, '').trim())
-        if (parsed.type === 'end') {
+        if (parsed.type === 'done') {
           onEnd && onEnd(parsed)
         }
       } catch (e) { /* ignore */ }

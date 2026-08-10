@@ -72,7 +72,7 @@ import { requestStream } from '@/utils/stream'
 const route = useRoute()
 const router = useRouter()
 
-const sessionId = ref(route.params.sessionId || '')
+const sessionId = ref(route.query.sessionId || '')
 const roleName = ref('资深后端开发')
 const difficultyLevel = ref(4)
 const pressureMode = ref('1')
@@ -109,8 +109,8 @@ async function handleSend(content) {
       const res = await createSession(roleId)
       sessionId.value = res.data.sessionId
       roleName.value = res.data.roleName || roleName.value
-      // 更新URL
-      router.replace({ params: { sessionId: sessionId.value } })
+      // 更新URL（动态菜单 path 无参数位，sessionId 走 query）
+      router.replace({ query: { sessionId: sessionId.value } })
     } catch (e) {
       ElMessage.error('创建会话失败')
       return

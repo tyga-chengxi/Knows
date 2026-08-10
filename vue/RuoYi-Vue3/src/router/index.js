@@ -89,29 +89,6 @@ export const constantRoutes = [
         meta: { title: '个人中心', icon: 'user' }
       }
     ]
-  },
-
-  // ==================== Knows 面试模块（仅保留无菜单页面路由）====================
-  {
-    path: '/knows',
-    component: Layout,
-    hidden: true,
-    children: [
-      {
-        path: 'chat/:sessionId(.*)?',
-        component: () => import('@/views/knows/chat/index'),
-        name: 'KnowsChat',
-        meta: { title: '面试会话' },
-        hidden: true
-      },
-      {
-        path: 'review',
-        component: () => import('@/views/knows/review/index'),
-        name: 'KnowsReview',
-        meta: { title: '面试复盘' },
-        hidden: true
-      }
-    ]
   }
 ]
 
