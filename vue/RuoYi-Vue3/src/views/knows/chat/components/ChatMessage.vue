@@ -7,6 +7,15 @@
       <div class="message-meta">
         <span class="message-sender">{{ isUser ? '我' : roleName }}</span>
         <span class="message-time">{{ formatTime(createdAt) }}</span>
+        <!-- TTS 朗读（浏览器原生 speechSynthesis，仅AI回复，定稿阶段四⑥可选） -->
+        <el-button
+          v-if="!isUser"
+          link
+          type="primary"
+          size="small"
+          class="tts-btn"
+          @click="toggleSpeak"
+        >{{ speaking ? '停止朗读' : '朗读' }}</el-button>
       </div>
       <div class="message-content" v-html="renderedContent"></div>
       <div v-if="!isUser && questionScore" class="message-score">
@@ -18,9 +27,10 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, onUnmounted } from 'vue'
 import { marked } from 'marked'
 import { parseTime } from '@/utils/ruoyi'
+import { ElMessage } from 'element-plus'
 
 const props = defineProps({
   sender: { type: String, required: true },    // 'u' | 'a'
@@ -53,6 +63,42 @@ function formatTime(time) {
   if (!time) return ''
   return parseTime(time, '{h}:{i}')
 }
+
+// ===== TTS 朗读（浏览器原生 speechSynthesis，无后端依赖） =====
+const speaking = ref(false)
+const canTTS = typeof window !== 'undefined' && 'speechSynthesis' in window
+
+/** 朗读/停止朗读 AI 回复 */
+function toggleSpeak() {
+  if (!canTTS) {
+    ElMessage.warning('当前浏览器不支持语音朗读，建议使用 Chrome/Edge')
+    return
+  }
+  const synth = window.speechSynthesis
+  if (speaking.value) {
+    synth.cancel()
+    speaking.value = false
+    return
+  }
+  if (!props.content) return
+  const utter = new SpeechSynthesisUtterance(props.content)
+  utter.lang = 'zh-CN'
+  // 优先选择中文语音
+  const zhVoice = synth.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('zh'))
+  if (zhVoice) utter.voice = zhVoice
+  utter.rate = 1
+  utter.onend = () => { speaking.value = false }
+  utter.onerror = () => { speaking.value = false; ElMessage.error('语音朗读失败') }
+  synth.speak(utter)
+  speaking.value = true
+}
+
+// 组件销毁时停止朗读，避免后台继续发声
+onUnmounted(() => {
+  if (canTTS) {
+    window.speechSynthesis.cancel()
+  }
+})
 </script>
 
 <style scoped>

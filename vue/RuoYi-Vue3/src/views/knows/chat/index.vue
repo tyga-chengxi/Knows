@@ -54,6 +54,7 @@
     <ChatInput
       ref="inputRef"
       :disabled="!sessionId || streaming || ended"
+      :session-id="sessionId"
       @send="handleSend"
     />
   </div>
@@ -67,6 +68,7 @@ import { ElMessageBox, ElMessage } from 'element-plus'
 import ChatMessage from './components/ChatMessage.vue'
 import ChatInput from './components/ChatInput.vue'
 import { getChatHistory, clearChatContext, endSession, createSession } from '@/api/knows/chat'
+import { getConfigKey } from '@/api/system/config'
 import { requestStream } from '@/utils/stream'
 
 const route = useRoute()
@@ -76,6 +78,8 @@ const sessionId = ref(route.query.sessionId || '')
 const roleName = ref('资深后端开发')
 const difficultyLevel = ref(4)
 const pressureMode = ref('1')
+// 清空上下文-保留轮数（后台可配置 knows.context.keepRounds，默认5）
+const keepRounds = ref(5)
 const messages = ref([])
 const streaming = ref(false)
 const streamContent = ref('')
@@ -160,6 +164,19 @@ async function handleSend(content) {
   })
 }
 
+/** 加载后台可配置的保留轮数（knows.context.keepRounds，失败回退5） */
+async function loadKeepRoundsConfig() {
+  try {
+    const res = await getConfigKey('knows.context.keepRounds')
+    const n = Number(res.data)
+    if (Number.isInteger(n) && n > 0) {
+      keepRounds.value = n
+    }
+  } catch (e) {
+    // 配置读取失败，沿用默认5
+  }
+}
+
 /** 清空上下文 */
 async function handleContextMenu(command) {
   if (command === 'clear') {
@@ -169,7 +186,7 @@ async function handleContextMenu(command) {
       {
         distinguishCancelAndClose: true,
         confirmButtonText: '全部清空',
-        cancelButtonText: '保留最近5轮',
+        cancelButtonText: '保留最近' + keepRounds.value + '轮',
         type: 'warning'
       }
     ).then(async () => {
@@ -179,10 +196,10 @@ async function handleContextMenu(command) {
       ElMessage.success('已全部清空')
     }).catch(async (action) => {
       if (action === 'cancel') {
-        // 取消 = 保留最近5轮
-        await clearChatContext({ sessionId: sessionId.value, mode: 'recent', keepRounds: 5 })
+        // 取消 = 保留最近N轮（N 来自后台配置）
+        await clearChatContext({ sessionId: sessionId.value, mode: 'recent', keepRounds: keepRounds.value })
         await loadHistory()
-        ElMessage.success('已保留最近5轮')
+        ElMessage.success('已保留最近' + keepRounds.value + '轮')
       }
     })
   } else if (command === 'end') {
@@ -212,6 +229,7 @@ onMounted(() => {
   if (sessionId.value) {
     loadHistory()
   }
+  loadKeepRoundsConfig()
   nextTick(() => inputRef.value?.focus())
 })
 </script>

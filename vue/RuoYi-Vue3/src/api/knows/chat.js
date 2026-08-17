@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import { getToken } from '@/utils/auth'
 
 /** 创建面试会话 */
 export function createSession(roleId) {
@@ -19,12 +20,14 @@ export function getChatHistory(sessionId) {
 
 /** SSE 流式发送消息（返回 fetch Response，由调用方处理流） */
 export function sendChatMessage(sessionId, content) {
-  const token = localStorage.getItem('token') || sessionStorage.getItem('token') || ''
-  return fetch('/dev-api/knows/chat/send', {
+  // base 前缀必须走 VITE_APP_BASE_API（dev=/dev-api，prod=/prod-api），禁止硬编码
+  const baseURL = import.meta.env.VITE_APP_BASE_API
+  return fetch(baseURL + '/knows/chat/send', {
     method: 'post',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + token
+      // 若依 token 存在 Cookie（Admin-Token），必须用 getToken() 读取，不能读 localStorage
+      'Authorization': 'Bearer ' + getToken()
     },
     body: JSON.stringify({ sessionId, content })
   })

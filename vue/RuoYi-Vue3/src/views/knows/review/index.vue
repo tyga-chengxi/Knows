@@ -1,13 +1,268 @@
 <template>
   <div class="app-container">
-    <h2>面试复盘</h2>
-    <p>历史面试记录与复盘（待开发）</p>
+    <!-- 状态筛选 + 会话列表 -->
+    <el-card shadow="never">
+      <el-tabs v-model="status" @tab-change="handleQuery">
+        <el-tab-pane label="全部" name="" />
+        <el-tab-pane label="进行中" name="0" />
+        <el-tab-pane label="已结束" name="1" />
+        <el-tab-pane label="已归档" name="2" />
+      </el-tabs>
+
+      <el-table :data="list" v-loading="loading" stripe>
+        <el-table-column label="面试官" prop="roleName" min-width="140">
+          <template #default="{ row }">{{ row.roleName || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="面试类型" width="110" align="center">
+          <template #default="{ row }">{{ typeText(row.interviewType) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="轮数" prop="totalRounds" width="70" align="center" />
+        <el-table-column label="总分" width="90" align="center">
+          <template #default="{ row }">{{ row.scoreTotal ?? '-' }}</template>
+        </el-table-column>
+        <el-table-column label="开始时间" prop="startedAt" width="170" align="center" />
+        <el-table-column label="操作" width="190" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" icon="View" @click="openReview(row)">复盘</el-button>
+            <el-button
+              v-if="row.status === '0'"
+              link type="success"
+              icon="ChatDotRound"
+              @click="continueChat(row)"
+            >继续面试</el-button>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <el-empty description="暂无会话记录" />
+        </template>
+      </el-table>
+
+      <pagination
+        v-show="total > 0"
+        :total="total"
+        v-model:page="queryParams.pageNum"
+        v-model:limit="queryParams.pageSize"
+        @pagination="getList"
+      />
+    </el-card>
+
+    <!-- 复盘详情抽屉：会话概览 + 综合评价 + 全量打分问答 -->
+    <el-drawer
+      v-model="drawerVisible"
+      :title="'面试复盘 · ' + (review.roleName || '')"
+      size="54%"
+      destroy-on-close
+    >
+      <div v-loading="reviewLoading" v-if="review.sessionId">
+        <div class="drawer-toolbar">
+          <el-button
+            v-hasPermi="['knows:word:export']"
+            type="primary"
+            plain
+            icon="Download"
+            :loading="exporting"
+            @click="handleExport"
+          >导出Word</el-button>
+        </div>
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item label="面试官">{{ review.roleName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ statusText(review.status) }}</el-descriptions-item>
+          <el-descriptions-item label="面试类型">{{ typeText(review.interviewType) }}</el-descriptions-item>
+          <el-descriptions-item label="总轮数">{{ review.totalRounds ?? '-' }}</el-descriptions-item>
+          <el-descriptions-item label="总分">{{ review.scoreTotal ?? '-' }}</el-descriptions-item>
+          <el-descriptions-item label="开始时间">{{ review.startedAt || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="结束时间">{{ review.endedAt || '-' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <!-- 综合评价 -->
+        <div v-if="review.evaluation" class="eval-box">
+          <div class="eval-title">综合评价</div>
+          <div class="eval-content">{{ review.evaluation }}</div>
+        </div>
+
+        <!-- 全量问答时间线 -->
+        <div class="review-timeline">
+          <div
+            v-for="(msg, idx) in review.messages"
+            :key="idx"
+            class="msg-item"
+            :class="msg.sender === 'u' ? 'msg-user' : 'msg-ai'"
+          >
+            <div class="msg-head">
+              <span class="msg-name">{{ msg.sender === 'u' ? '我' : review.roleName || 'AI面试官' }}</span>
+              <span class="msg-round">第{{ msg.roundNum }}轮</span>
+              <span class="msg-time">{{ msg.createdAt }}</span>
+            </div>
+            <div class="msg-content">{{ msg.content }}</div>
+            <div
+              v-if="msg.sender === 'a' && (msg.questionScore != null || msg.suggestion)"
+              class="msg-score"
+            >
+              <span v-if="msg.questionScore != null" class="score">本题评分：{{ msg.questionScore }}</span>
+              <span v-if="msg.suggestion" class="suggestion">建议：{{ msg.suggestion }}</span>
+            </div>
+          </div>
+          <el-empty v-if="!review.messages || !review.messages.length" description="暂无问答记录" />
+        </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
+import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { listSessions, getSessionReview, exportSessionWord } from '@/api/knows/session'
+import { ElMessage } from 'element-plus'
+
+const router = useRouter()
+
+const loading = ref(false)
+const list = ref([])
+const total = ref(0)
+const status = ref('')
+const queryParams = ref({ pageNum: 1, pageSize: 10 })
+
+const drawerVisible = ref(false)
+const reviewLoading = ref(false)
+const review = ref({})
+const exporting = ref(false)
+
+const typeText = (t) => ({ '0': '标准面试', '1': '专项刷题', '2': '自由对话' }[t] ?? '-')
+const statusText = (s) => ({ '0': '进行中', '1': '已结束', '2': '已归档' }[s] ?? '-')
+const statusType = (s) => ({ '0': 'success', '1': 'info', '2': 'warning' }[s] ?? 'info')
+
+/** 加载会话列表（行级过滤后端完成，无需前端处理） */
+async function getList() {
+  loading.value = true
+  try {
+    const res = await listSessions({ ...queryParams.value, status: status.value })
+    list.value = res.rows || []
+    total.value = res.total || 0
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 切换状态 Tabs */
+function handleQuery() {
+  queryParams.value.pageNum = 1
+  getList()
+}
+
+/** 打开复盘详情抽屉 */
+async function openReview(row) {
+  drawerVisible.value = true
+  reviewLoading.value = true
+  review.value = {}
+  try {
+    const res = await getSessionReview(row.sessionId)
+    review.value = res.data || {}
+  } catch (e) {
+    ElMessage.error('复盘数据加载失败')
+  } finally {
+    reviewLoading.value = false
+  }
+}
+
+/** 继续进行中的面试 */
+function continueChat(row) {
+  router.push({ path: '/knows/chat', query: { sessionId: row.sessionId } })
+}
+
+/** 导出整场复盘 Word（固定结构，后台生成 .docx） */
+async function handleExport() {
+  exporting.value = true
+  try {
+    const filename = '面试复盘-' + (review.value.roleName || '面试') + '.docx'
+    await exportSessionWord(review.value.sessionId, filename)
+    ElMessage.success('Word 导出成功')
+  } catch (e) {
+    ElMessage.error('Word 导出失败，请稍后重试')
+  } finally {
+    exporting.value = false
+  }
+}
+
+onMounted(getList)
 </script>
 
 <style scoped>
-.app-container { padding: 20px; }
+.drawer-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.eval-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: #f8f9fc;
+  border-radius: 6px;
+}
+.eval-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.eval-content {
+  line-height: 1.7;
+  color: #606266;
+  white-space: pre-wrap;
+}
+.review-timeline {
+  margin-top: 16px;
+  padding: 4px 0;
+}
+.msg-item {
+  margin-bottom: 12px;
+}
+.msg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.msg-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+.msg-round {
+  font-size: 12px;
+  color: #909399;
+}
+.msg-time {
+  font-size: 12px;
+  color: #c0c4cc;
+}
+.msg-content {
+  padding: 10px 12px;
+  border-radius: 6px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.msg-user .msg-content {
+  background: #ecf5ff;
+  border-left: 3px solid #409eff;
+}
+.msg-ai .msg-content {
+  background: #f4f4f5;
+  border-left: 3px solid #67c23a;
+}
+.msg-score {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.msg-score .score {
+  color: #e6a23c;
+  margin-right: 12px;
+}
+.msg-score .suggestion {
+  color: #909399;
+}
 </style>
