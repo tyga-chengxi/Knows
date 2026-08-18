@@ -1,362 +1,303 @@
 <template>
-  <div class="app-container">
-    <!-- 快速开始面试 -->
-    <el-card class="quick-start" shadow="never">
-      <template #header>
-        <span>选择面试官，立即开始面试</span>
-      </template>
-      <el-row :gutter="16">
-        <el-col v-for="role in roleList" :key="role.roleId" :span="6">
-          <el-card :body-style="{ padding: '16px' }" hoverable shadow="hover" @click="startInterview(role)">
-            <div class="role-card">
-              <h3>{{ role.roleName }}</h3>
-              <p>难度: {{ role.difficultyLevel }} / 5</p>
-              <p>{{ role.remark }}</p>
+  <div class="role-home">
+    <!-- 头部区 -->
+    <div class="role-header">
+      <div>
+        <h2 class="role-title">选择面试官，开始你的模拟面试</h2>
+        <p class="role-sub">还原真实面试节奏：多轮问答、每轮评分、语音作答，面试结束自动生成复盘报告。</p>
+      </div>
+      <!-- 管理入口：仅具备增删改权限的角色可见（候选用户持有 knows:role:list 但无 add，不会显示） -->
+      <el-button v-hasPermi="['knows:role:add']" class="manage-entry" @click="goManage">管理面试官</el-button>
+    </div>
+
+    <!-- 面试官卡片墙 -->
+    <div v-loading="loading" class="role-grid">
+      <div
+        v-for="role in roleList"
+        :key="role.roleId"
+        class="role-card"
+        @click="startInterview(role)"
+      >
+        <div class="role-top">
+          <span class="role-icon">
+            <el-icon :size="22"><component :is="roleIcon(role.roleId)" /></el-icon>
+          </span>
+          <div class="role-info">
+            <h3 class="role-name">{{ role.roleName }}</h3>
+            <div class="role-tags">
+              <span class="tag tag-stars">{{ stars(role.difficultyLevel) }}</span>
+              <span v-if="role.pressureMode === '1'" class="tag tag-pressure">压力模式</span>
+              <span class="tag tag-followup">追问 {{ role.followupFrequency }}/3</span>
             </div>
-          </el-card>
-        </el-col>
-      </el-row>
-    </el-card>
+          </div>
+        </div>
+        <p class="role-desc">{{ role.remark || '专业面试官，专注还原真实面试场景' }}</p>
+      </div>
+    </div>
 
-    <el-form :model="queryParams" ref="queryRef" v-show="showSearch" :inline="true" label-width="80px">
-      <el-form-item label="角色名称" prop="roleName">
-        <el-input
-          v-model="queryParams.roleName"
-          placeholder="请输入角色名称"
-          clearable
-          style="width: 200px"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="角色状态" clearable style="width: 120px">
-          <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
-        <el-button type="primary" plain icon="Plus" @click="handleAdd" v-hasPermi="['knows:role:add']">新增</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate" v-hasPermi="['knows:role:edit']">修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete" v-hasPermi="['knows:role:remove']">删除</el-button>
-      </el-col>
-      <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
-    </el-row>
-
-    <!-- 表格 -->
-    <el-table v-loading="loading" :data="roleList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="50" align="center" />
-      <el-table-column label="角色ID" prop="roleId" width="80" />
-      <el-table-column label="角色名称" prop="roleName" min-width="140" :show-overflow-tooltip="true" />
-      <el-table-column label="难度" prop="difficultyLevel" width="60" align="center" />
-      <el-table-column label="压力模式" prop="pressureMode" width="80" align="center">
-        <template #default="scope">
-          <dict-tag :options="sys_yes_no" :value="scope.row.pressureMode" />
-        </template>
-      </el-table-column>
-      <el-table-column label="追问频次" prop="followupFrequency" width="80" align="center" />
-      <el-table-column label="排序" prop="sortOrder" width="60" align="center" />
-      <el-table-column label="人设Prompt" min-width="200">
-        <template #default="scope">
-          <el-tooltip :content="scope.row.systemPrompt" placement="top" :show-after="500">
-            <span class="prompt-preview">{{ scope.row.systemPrompt || '-' }}</span>
-          </el-tooltip>
-        </template>
-      </el-table-column>
-      <el-table-column label="状态" width="80" align="center">
-        <template #default="scope">
-          <el-switch
-            v-model="scope.row.status"
-            active-value="0"
-            inactive-value="1"
-            @change="handleStatusChange(scope.row)"
-          />
-        </template>
-      </el-table-column>
-      <el-table-column label="创建时间" align="center" prop="createTime" width="160">
-        <template #default="scope">
-          <span>{{ parseTime(scope.row.createTime) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" width="160" class-name="small-padding fixed-width">
-        <template #default="scope">
-          <el-tooltip content="修改" placement="top">
-            <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['knows:role:edit']" />
-          </el-tooltip>
-          <el-tooltip content="删除" placement="top">
-            <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['knows:role:remove']" />
-          </el-tooltip>
-        </template>
-      </el-table-column>
-    </el-table>
-
-    <pagination
-      v-show="total > 0"
-      :total="total"
-      v-model:page="queryParams.pageNum"
-      v-model:limit="queryParams.pageSize"
-      @pagination="getList"
+    <!-- 空状态 -->
+    <el-empty
+      v-if="!loading && !roleList.length"
+      class="role-empty"
+      description="暂无可用面试官，请管理员在「面试官管理」中启用"
     />
 
-    <!-- 新增/编辑对话框 -->
-    <el-dialog :title="title" v-model="open" width="700px" append-to-body>
-      <el-form ref="roleRef" :model="form" :rules="rules" label-width="120px">
-        <el-form-item label="角色名称" prop="roleName">
-          <el-input v-model="form.roleName" placeholder="请输入角色名称" maxlength="50" />
-        </el-form-item>
-        <el-row :gutter="20">
-          <el-col :span="8">
-            <el-form-item label="难度等级" prop="difficultyLevel">
-              <el-select v-model="form.difficultyLevel" placeholder="1~5">
-                <el-option v-for="n in 5" :key="n" :label="n" :value="n" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="压力模式" prop="pressureMode">
-              <el-radio-group v-model="form.pressureMode">
-                <el-radio value="0">关闭</el-radio>
-                <el-radio value="1">开启</el-radio>
-              </el-radio-group>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="追问频次" prop="followupFrequency">
-              <el-select v-model="form.followupFrequency" placeholder="1~3">
-                <el-option v-for="n in 3" :key="n" :label="n" :value="n" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="排序" prop="sortOrder">
-              <el-input-number v-model="form.sortOrder" controls-position="right" :min="0" :max="9999" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="状态" prop="status">
-              <el-radio-group v-model="form.status">
-                <el-radio v-for="dict in sys_normal_disable" :key="dict.value" :value="dict.value">{{ dict.label }}</el-radio>
-              </el-radio-group>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-form-item label="AI人设Prompt" prop="systemPrompt">
-          <el-input
-            v-model="form.systemPrompt"
-            type="textarea"
-            :rows="8"
-            placeholder="请输入面试官人设系统提示词"
-            maxlength="65535"
-            show-word-limit
-          />
-        </el-form-item>
-        <el-form-item label="备注" prop="remark">
-          <el-input v-model="form.remark" type="textarea" placeholder="请输入备注" maxlength="500" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">确 定</el-button>
-          <el-button @click="cancel">取 消</el-button>
-        </div>
-      </template>
-    </el-dialog>
+    <!-- 能力提示 -->
+    <div class="role-tips">
+      <span>✓ 每轮自动评分</span>
+      <span>✓ 语音实时作答</span>
+      <span>✓ 一键导出 Word 复盘报告</span>
+    </div>
   </div>
 </template>
 
 <script setup name="KnowsRole">
-import { listKnowsRole, getKnowsRole, addKnowsRole, updateKnowsRole, delKnowsRole, changeKnowsRoleStatus } from "@/api/knows/role"
+import { listAvailableRoles } from "@/api/knows/role"
 import { createSession } from '@/api/knows/chat'
 import { useRouter } from 'vue-router'
 
 const { proxy } = getCurrentInstance()
 const router = useRouter()
-const { sys_normal_disable, sys_yes_no } = useDict("sys_normal_disable", "sys_yes_no")
 
-/** 点击角色卡片，创建会话并跳转到聊天页 */
+const roleList = ref([])
+const loading = ref(true)
+
+// 角色简约线性图标（按 roleId 映射，Element Plus 全局图标组件）
+const roleIcons = { 1: 'Cpu', 2: 'Monitor', 3: 'Suitcase', 4: 'User' }
+
+function roleIcon(roleId) {
+  return roleIcons[roleId] || 'Avatar'
+}
+
+/** 难度转星级文案 */
+function stars(level) {
+  const n = Number(level) || 0
+  return '★'.repeat(n) + '☆'.repeat(5 - n)
+}
+
+/** 点击卡片：创建会话并跳转聊天页 */
 async function startInterview(role) {
   try {
     localStorage.setItem('currentRoleId', role.roleId)
     const res = await createSession(role.roleId)
-    // 动态菜单 path 无参数位，会话详情跳转走 query
+    // 动态菜单 path 无参数位，会话跳转走 query
     router.push({ path: '/knows/chat', query: { sessionId: res.data.sessionId } })
   } catch (e) {
     proxy.$modal.msgError('创建会话失败')
   }
 }
 
-const roleList = ref([])
-const open = ref(false)
-const loading = ref(true)
-const showSearch = ref(true)
-const ids = ref([])
-const single = ref(true)
-const multiple = ref(true)
-const total = ref(0)
-const title = ref("")
+/** 管理入口（仅管理员可见） */
+function goManage() {
+  router.push('/knows/role-manage')
+}
 
-const data = reactive({
-  form: {},
-  queryParams: {
-    pageNum: 1,
-    pageSize: 10,
-    roleName: undefined,
-    status: undefined
-  },
-  rules: {
-    roleName: [{ required: true, message: "角色名称不能为空", trigger: "blur" }],
-    difficultyLevel: [{ required: true, message: "请选择难度等级", trigger: "change" }],
-    pressureMode: [{ required: true, message: "请选择压力模式", trigger: "change" }],
-    followupFrequency: [{ required: true, message: "请选择追问频次", trigger: "change" }]
-  }
-})
-
-const { queryParams, form, rules } = toRefs(data)
-
-/** 查询面试官列表 */
+/** 获取可用面试官列表（用户端接口，仅启用中的角色） */
 function getList() {
   loading.value = true
-  listKnowsRole(queryParams.value).then(response => {
-    roleList.value = response.rows
-    total.value = response.total
+  listAvailableRoles().then(res => {
+    roleList.value = res.data || []
     loading.value = false
   }).catch(() => {
     loading.value = false
   })
 }
 
-/** 搜索 */
-function handleQuery() {
-  queryParams.value.pageNum = 1
-  getList()
-}
-
-/** 重置 */
-function resetQuery() {
-  proxy.resetForm("queryRef")
-  handleQuery()
-}
-
-/** 多选 */
-function handleSelectionChange(selection) {
-  ids.value = selection.map(item => item.roleId)
-  single.value = selection.length != 1
-  multiple.value = !selection.length
-}
-
-/** 启禁切换 */
-function handleStatusChange(row) {
-  let text = row.status === "0" ? "启用" : "停用"
-  proxy.$modal.confirm('确认要"' + text + '" "' + row.roleName + '" 角色吗？').then(function () {
-    return changeKnowsRoleStatus({ roleId: row.roleId, status: row.status })
-  }).then(() => {
-    proxy.$modal.msgSuccess(text + "成功")
-  }).catch(function () {
-    row.status = row.status === "0" ? "1" : "0"
-  })
-}
-
-/** 重置表单 */
-function reset() {
-  form.value = {
-    roleId: undefined,
-    roleName: undefined,
-    systemPrompt: undefined,
-    difficultyLevel: 3,
-    pressureMode: "0",
-    followupFrequency: 2,
-    sortOrder: 0,
-    status: "0",
-    remark: undefined
-  }
-  proxy.resetForm("roleRef")
-}
-
-/** 新增 */
-function handleAdd() {
-  reset()
-  open.value = true
-  title.value = "新增面试官"
-}
-
-/** 修改 */
-function handleUpdate(row) {
-  reset()
-  const roleId = row.roleId || ids.value
-  getKnowsRole(roleId).then(response => {
-    form.value = response.data
-    open.value = true
-    title.value = "修改面试官"
-  }).catch(() => {})
-}
-
-/** 提交 */
-function submitForm() {
-  proxy.$refs["roleRef"].validate(valid => {
-    if (valid) {
-      const request = form.value.roleId != undefined
-        ? updateKnowsRole(form.value) : addKnowsRole(form.value)
-      request.then(() => {
-        proxy.$modal.msgSuccess(form.value.roleId != undefined ? "修改成功" : "新增成功")
-        open.value = false
-        getList()
-      }).catch(() => {})
-    }
-  })
-}
-
-/** 取消 */
-function cancel() {
-  open.value = false
-  reset()
-}
-
-/** 删除 */
-function handleDelete(row) {
-  const roleIds = row.roleId || ids.value
-  proxy.$modal.confirm('是否确认删除角色编号为"' + roleIds + '"的数据项？').then(function () {
-    return delKnowsRole(roleIds)
-  }).then(() => {
-    getList()
-    proxy.$modal.msgSuccess("删除成功")
-  }).catch(() => {})
-}
-
 getList()
 </script>
 
-<style scoped>
-.prompt-preview {
-  display: inline-block;
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+<style scoped lang="scss">
+.role-home {
+  min-height: 100%;
+  padding: 40px 32px 32px;
+  background: #f7f8fa;
+  animation: role-in .2s ease-out;
+  font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
 }
-.quick-start {
-  margin-bottom: 16px;
+
+/* 头部区 */
+.role-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1080px;
+  margin: 0 auto 32px;
+
+  .role-title {
+    margin: 0 0 10px;
+    font-size: 24px;
+    font-weight: 600;
+    color: #1d2129;
+  }
+  .role-sub {
+    margin: 0;
+    font-size: 14px;
+    color: #4e5969;
+  }
+  .manage-entry {
+    flex: none;
+    color: #165dff;
+    background: #fff;
+    border: 1px solid #165dff;
+    border-radius: 8px;
+    transition: background .2s ease, color .2s ease;
+    &:hover {
+      color: #fff;
+      background: #165dff;
+    }
+  }
 }
-.role-card {
-  cursor: pointer;
+
+/* 面试官卡片墙 */
+.role-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  max-width: 1080px;
+  margin: 0 auto;
+
+  .role-card {
+    padding: 28px 24px 20px;
+    background: #fff;
+    border: 1px solid #e5e6eb;
+    border-radius: 16px;
+    cursor: pointer;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+
+    &:hover {
+      transform: translateY(-4px);
+      border-color: #c9cdd4;
+      box-shadow: 0 8px 24px rgba(29, 33, 41, 0.08);
+    }
+
+    .role-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .role-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      width: 48px;
+      height: 48px;
+      color: #165dff;
+      background: #e8f3ff;
+      border-radius: 12px;
+    }
+    .role-info {
+      min-width: 0;
+    }
+    .role-name {
+      margin: 0 0 10px;
+      font-size: 17px;
+      font-weight: 600;
+      color: #1d2129;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .role-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      font-size: 12px;
+      line-height: 18px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .tag-stars {
+      color: #86909c;
+      background: #f2f3f5;
+      letter-spacing: 1px;
+    }
+    .tag-pressure {
+      color: #f53f3f;
+      background: #fff2f2;
+    }
+    .tag-followup {
+      color: #165dff;
+      background: #e8f3ff;
+    }
+
+    .role-desc {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 48px;
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.7;
+      color: #4e5969;
+    }
+  }
 }
-.role-card h3 {
-  margin: 0 0 8px 0;
-  font-size: 16px;
+
+.role-empty {
+  max-width: 1080px;
+  margin: 20px auto 0;
 }
-.role-card p {
-  margin: 4px 0;
-  color: #909399;
+
+/* 能力提示条 */
+.role-tips {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 36px;
+  max-width: 1080px;
+  margin: 32px auto 0;
+  padding: 14px 24px;
+  background: #f2f3f5;
+  border-radius: 12px;
   font-size: 13px;
+  color: #4e5969;
+}
+
+@keyframes role-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 移动端：卡片 2 列 */
+@media (max-width: 768px) {
+  .role-home {
+    padding: 24px 16px 16px;
+  }
+  .role-header {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-bottom: 20px;
+  }
+  .role-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+
+    .role-card {
+      padding: 20px 16px 16px;
+    }
+    .role-icon {
+      width: 40px;
+      height: 40px;
+    }
+  }
+  .role-tips {
+    margin-top: 20px;
+    gap: 8px 20px;
+  }
 }
 </style>

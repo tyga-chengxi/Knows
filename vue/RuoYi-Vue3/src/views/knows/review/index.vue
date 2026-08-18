@@ -1,55 +1,57 @@
 <template>
-  <div class="app-container">
+  <div class="app-container review-page">
     <!-- 状态筛选 + 会话列表 -->
-    <el-card shadow="never">
-      <el-tabs v-model="status" @tab-change="handleQuery">
+    <div class="review-card">
+      <el-tabs v-model="status" class="review-tabs" @tab-change="handleQuery">
         <el-tab-pane label="全部" name="" />
         <el-tab-pane label="进行中" name="0" />
         <el-tab-pane label="已结束" name="1" />
         <el-tab-pane label="已归档" name="2" />
       </el-tabs>
 
-      <el-table :data="list" v-loading="loading" stripe>
-        <el-table-column label="面试官" prop="roleName" min-width="140">
-          <template #default="{ row }">{{ row.roleName || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="面试类型" width="110" align="center">
-          <template #default="{ row }">{{ typeText(row.interviewType) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90" align="center">
-          <template #default="{ row }">
-            <el-tag :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag>
+      <div class="table-wrap">
+        <el-table :data="list" v-loading="loading">
+          <el-table-column label="面试官" prop="roleName" min-width="140">
+            <template #default="{ row }">{{ row.roleName || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="面试类型" width="110" align="center">
+            <template #default="{ row }">{{ typeText(row.interviewType) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90" align="center">
+            <template #default="{ row }">
+              <span class="status-tag" :class="'status-' + (row.status ?? '')">{{ statusText(row.status) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="轮数" prop="totalRounds" width="70" align="center" />
+          <el-table-column label="总分" width="90" align="center">
+            <template #default="{ row }">{{ row.scoreTotal ?? '-' }}</template>
+          </el-table-column>
+          <el-table-column label="开始时间" prop="startedAt" width="170" align="center" />
+          <el-table-column label="操作" width="190" align="center" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" icon="View" @click="openReview(row)">复盘</el-button>
+              <el-button
+                v-if="row.status === '0'"
+                link type="primary"
+                icon="ChatDotRound"
+                @click="continueChat(row)"
+              >继续面试</el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <el-empty description="暂无会话记录" />
           </template>
-        </el-table-column>
-        <el-table-column label="轮数" prop="totalRounds" width="70" align="center" />
-        <el-table-column label="总分" width="90" align="center">
-          <template #default="{ row }">{{ row.scoreTotal ?? '-' }}</template>
-        </el-table-column>
-        <el-table-column label="开始时间" prop="startedAt" width="170" align="center" />
-        <el-table-column label="操作" width="190" align="center" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" icon="View" @click="openReview(row)">复盘</el-button>
-            <el-button
-              v-if="row.status === '0'"
-              link type="success"
-              icon="ChatDotRound"
-              @click="continueChat(row)"
-            >继续面试</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无会话记录" />
-        </template>
-      </el-table>
+        </el-table>
 
-      <pagination
-        v-show="total > 0"
-        :total="total"
-        v-model:page="queryParams.pageNum"
-        v-model:limit="queryParams.pageSize"
-        @pagination="getList"
-      />
-    </el-card>
+        <pagination
+          v-show="total > 0"
+          :total="total"
+          v-model:page="queryParams.pageNum"
+          v-model:limit="queryParams.pageSize"
+          @pagination="getList"
+        />
+      </div>
+    </div>
 
     <!-- 复盘详情抽屉：会话概览 + 综合评价 + 全量打分问答 -->
     <el-drawer
@@ -62,8 +64,7 @@
         <div class="drawer-toolbar">
           <el-button
             v-hasPermi="['knows:word:export']"
-            type="primary"
-            plain
+            class="btn-brand"
             icon="Download"
             :loading="exporting"
             @click="handleExport"
@@ -135,7 +136,6 @@ const exporting = ref(false)
 
 const typeText = (t) => ({ '0': '标准面试', '1': '专项刷题', '2': '自由对话' }[t] ?? '-')
 const statusText = (s) => ({ '0': '进行中', '1': '已结束', '2': '已归档' }[s] ?? '-')
-const statusType = (s) => ({ '0': 'success', '1': 'info', '2': 'warning' }[s] ?? 'info')
 
 /** 加载会话列表（行级过滤后端完成，无需前端处理） */
 async function getList() {
@@ -192,7 +192,91 @@ async function handleExport() {
 onMounted(getList)
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+.review-page {
+  padding: 20px 24px;
+}
+
+/* 会话列表卡片容器 */
+.review-card {
+  padding: 8px 20px 4px;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-radius: 16px;
+}
+
+/* Tabs：品牌激活态 */
+.review-tabs {
+  :deep(.el-tabs__nav-wrap::after) {
+    height: 1px;
+    background-color: #e5e6eb;
+  }
+  :deep(.el-tabs__item) {
+    height: 44px;
+    color: #4e5969;
+    &:hover {
+      color: #165dff;
+    }
+    &.is-active {
+      color: #165dff;
+      font-weight: 500;
+    }
+  }
+  :deep(.el-tabs__active-bar) {
+    height: 2px;
+    background-color: #165dff;
+  }
+}
+
+.table-wrap {
+  padding: 8px 0 8px;
+
+  :deep(.el-table) {
+    --el-table-border-color: #f0f1f5;
+    --el-table-header-bg-color: #f7f8fa;
+    --el-table-header-text-color: #4e5969;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+}
+
+/* 状态标签：浅底克制风格 */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.status-0 {
+  color: #165dff;
+  background: #e8f3ff;
+}
+.status-1 {
+  color: #4e5969;
+  background: #f2f3f5;
+}
+.status-2 {
+  color: #86909c;
+  background: #f2f3f5;
+}
+
+/* 品牌主色按钮（导出Word） */
+.btn-brand {
+  border-radius: 8px;
+  --el-button-bg-color: #165dff;
+  --el-button-border-color: #165dff;
+  --el-button-text-color: #fff;
+  --el-button-hover-bg-color: #367bff;
+  --el-button-hover-border-color: #367bff;
+  --el-button-hover-text-color: #fff;
+  --el-button-active-bg-color: #0e4fd4;
+  --el-button-active-border-color: #0e4fd4;
+}
+
+/* 抽屉内 */
 .drawer-toolbar {
   display: flex;
   justify-content: flex-end;
@@ -200,17 +284,18 @@ onMounted(getList)
 }
 .eval-box {
   margin-top: 14px;
-  padding: 12px 14px;
-  background: #f8f9fc;
-  border-radius: 6px;
+  padding: 14px 16px;
+  background: #f2f3f5;
+  border-radius: 8px;
 }
 .eval-title {
   font-weight: 600;
   margin-bottom: 6px;
+  color: #1d2129;
 }
 .eval-content {
   line-height: 1.7;
-  color: #606266;
+  color: #4e5969;
   white-space: pre-wrap;
 }
 .review-timeline {
@@ -229,29 +314,28 @@ onMounted(getList)
 .msg-name {
   font-weight: 600;
   font-size: 13px;
+  color: #1d2129;
 }
 .msg-round {
   font-size: 12px;
-  color: #909399;
+  color: #86909c;
 }
 .msg-time {
   font-size: 12px;
-  color: #c0c4cc;
+  color: #86909c;
 }
 .msg-content {
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: 8px;
   line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-word;
 }
 .msg-user .msg-content {
-  background: #ecf5ff;
-  border-left: 3px solid #409eff;
+  background: #e8f3ff;
 }
 .msg-ai .msg-content {
-  background: #f4f4f5;
-  border-left: 3px solid #67c23a;
+  background: #f2f3f5;
 }
 .msg-score {
   margin-top: 4px;
@@ -259,10 +343,10 @@ onMounted(getList)
   line-height: 1.8;
 }
 .msg-score .score {
-  color: #e6a23c;
+  color: #165dff;
   margin-right: 12px;
 }
 .msg-score .suggestion {
-  color: #909399;
+  color: #86909c;
 }
 </style>

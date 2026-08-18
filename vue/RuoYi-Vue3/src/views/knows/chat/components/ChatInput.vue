@@ -17,10 +17,10 @@
         <!-- 语音按钮：录音中变色 + 倒计时（knows:asr:recognize 权限控制，角色4只读访客不显示） -->
         <el-tooltip v-hasPermi="['knows:asr:recognize']" :content="voiceTip" placement="top">
           <el-button
-            :type="recordState === 'recording' ? 'danger' : recordState === 'uploading' ? 'warning' : ''"
+            class="mic-btn"
+            :class="{ 'is-recording': recordState === 'recording' }"
             :icon="recordState === 'recording' ? Stopwatch : Microphone"
             circle
-            size="small"
             :loading="recordState === 'uploading'"
             :disabled="disabled"
             @click="toggleRecord"
@@ -30,7 +30,7 @@
         </el-tooltip>
       </div>
       <div class="actions-right">
-        <el-button type="primary" :disabled="!text.trim() || disabled" @click="handleSend">
+        <el-button class="send-btn" :disabled="!text.trim() || disabled" @click="handleSend">
           <el-icon style="margin-right:4px"><Promotion /></el-icon>
           发送
         </el-button>
@@ -214,27 +214,96 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .chat-input {
-  border-top: 1px solid #e4e7ed;
-  padding: 12px 16px;
+  padding: 12px 24px 16px;
   background: #fff;
+  border-top: 1px solid #e5e6eb;
 }
+
+/* 输入框圆角容器 */
 .input-wrapper {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-radius: 12px;
+  transition: border-color .2s ease;
+
+  &:focus-within {
+    border-color: #165dff;
+  }
+
+  :deep(.el-textarea__inner) {
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.7;
+    color: #1d2129;
+    resize: none;
+
+    &::placeholder {
+      color: #86909c;
+    }
+  }
 }
+
 .input-actions {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
-.actions-left, .actions-right {
+.actions-left,
+.actions-right {
   display: flex;
   align-items: center;
   gap: 8px;
 }
+
+/* 麦克风：圆形浅灰悬浮按钮 */
+.mic-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  --el-button-bg-color: #f2f3f5;
+  --el-button-border-color: #f2f3f5;
+  --el-button-text-color: #165dff;
+  --el-button-hover-bg-color: #e8f3ff;
+  --el-button-hover-border-color: #e8f3ff;
+  --el-button-hover-text-color: #165dff;
+  --el-button-active-bg-color: #e8f3ff;
+  --el-button-active-border-color: #e8f3ff;
+}
+.mic-btn.is-recording {
+  --el-button-bg-color: #f53f3f;
+  --el-button-border-color: #f53f3f;
+  --el-button-text-color: #fff;
+  --el-button-hover-bg-color: #f53f3f;
+  --el-button-hover-border-color: #f53f3f;
+  --el-button-hover-text-color: #fff;
+}
 .countdown {
   margin-left: 2px;
   font-size: 12px;
+}
+
+/* 发送按钮：品牌主色 */
+.send-btn {
+  border-radius: 8px;
+  font-weight: 500;
+  --el-button-bg-color: #165dff;
+  --el-button-border-color: #165dff;
+  --el-button-text-color: #fff;
+  --el-button-hover-bg-color: #367bff;
+  --el-button-hover-border-color: #367bff;
+  --el-button-hover-text-color: #fff;
+  --el-button-active-bg-color: #0e4fd4;
+  --el-button-active-border-color: #0e4fd4;
+  --el-button-disabled-bg-color: #a0cfff;
+  --el-button-disabled-border-color: #a0cfff;
+  --el-button-disabled-text-color: #fff;
 }
 </style>

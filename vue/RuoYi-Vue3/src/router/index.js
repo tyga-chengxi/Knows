@@ -89,6 +89,20 @@ export const constantRoutes = [
         meta: { title: '个人中心', icon: 'user' }
       }
     ]
+  },
+  {
+    path: '/knows/role-manage',
+    component: Layout,
+    hidden: true,
+    redirect: 'noredirect',
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/knows/role/manage'),
+        name: 'KnowsRoleManage',
+        meta: { title: '面试官管理' }
+      }
+    ]
   }
 ]
 

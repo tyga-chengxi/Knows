@@ -1,7 +1,7 @@
 <template>
   <div class="chat-message" :class="isUser ? 'message-user' : 'message-ai'">
     <div class="message-avatar">
-      <el-avatar :size="36" :icon="isUser ? 'UserFilled' : 'MagicStick'" :style="avatarStyle" />
+      <el-avatar :size="36" :icon="isUser ? 'User' : 'Headset'" :style="avatarStyle" />
     </div>
     <div class="message-body">
       <div class="message-meta">
@@ -44,7 +44,7 @@ const props = defineProps({
 const isUser = computed(() => props.sender === 'u')
 
 const avatarStyle = computed(() => ({
-  background: isUser.value ? '#409eff' : '#67c23a'
+  background: isUser.value ? '#165dff' : '#86909c'
 }))
 
 const renderedContent = computed(() => {
@@ -101,7 +101,7 @@ onUnmounted(() => {
 })
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .chat-message {
   display: flex;
   gap: 12px;
@@ -116,14 +116,13 @@ onUnmounted(() => {
   margin-right: auto;
 }
 .message-body {
-  background: #fff;
-  border-radius: 8px;
+  max-width: 640px;
+  background: #f2f3f5;
+  border-radius: 12px;
   padding: 12px 16px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-  max-width: 600px;
 }
 .message-user .message-body {
-  background: #ecf5ff;
+  background: #e8f3ff;
 }
 .message-meta {
   display: flex;
@@ -134,20 +133,25 @@ onUnmounted(() => {
 .message-sender {
   font-weight: 600;
   font-size: 13px;
-  color: #333;
+  color: #1d2129;
 }
 .message-time {
   font-size: 11px;
-  color: #999;
+  color: #86909c;
 }
 .message-content {
   font-size: 14px;
   line-height: 1.7;
   word-break: break-word;
+  color: #4e5969;
+}
+.message-user .message-content {
+  color: #1d2129;
 }
 .message-content :deep(pre) {
-  background: #f5f7fa;
-  border-radius: 4px;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
   padding: 12px;
   overflow-x: auto;
   font-size: 13px;
@@ -158,6 +162,7 @@ onUnmounted(() => {
 .message-content :deep(p) {
   margin: 6px 0;
 }
+/* 评分与建议（问题13：架构偏差，是否向候选人展示待产品确认，当前保持现状） */
 .message-score {
   margin-top: 10px;
   display: flex;
@@ -167,6 +172,6 @@ onUnmounted(() => {
 }
 .message-suggestion {
   font-size: 12px;
-  color: #909399;
+  color: #86909c;
 }
 </style>

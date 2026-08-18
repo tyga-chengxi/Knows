@@ -3,14 +3,10 @@
     <!-- 顶部栏 -->
     <div class="chat-header">
       <div class="header-left">
-        <el-button text icon="ArrowLeft" @click="goBack" />
+        <el-button text icon="ArrowLeft" class="back-btn" @click="goBack" />
         <span class="header-title">{{ roleName || 'AI面试' }}</span>
-        <el-tag v-if="difficultyLevel" size="small" type="warning">
-          难度 {{ difficultyLevel }}
-        </el-tag>
-        <el-tag v-if="pressureMode === '1'" size="small" type="danger">
-          压力模式
-        </el-tag>
+        <span v-if="difficultyLevel" class="header-tag tag-difficulty">难度 {{ difficultyLevel }}</span>
+        <span v-if="pressureMode === '1'" class="header-tag tag-pressure">压力模式</span>
       </div>
       <div class="header-right">
         <el-dropdown trigger="click" @command="handleContextMenu">
@@ -28,7 +24,9 @@
     <!-- 消息列表 -->
     <div class="chat-messages" ref="messagesRef">
       <div v-if="!messages.length" class="chat-empty">
-        <el-empty description="面试即将开始，请发送第一条消息" />
+        <el-icon :size="44" color="#C9CDD4"><ChatDotRound /></el-icon>
+        <p class="empty-title">面试即将开始</p>
+        <p class="empty-desc">发送第一条消息，{{ roleName || 'AI面试官' }} 将开始提问</p>
       </div>
       <ChatMessage
         v-for="(msg, idx) in messages"
@@ -63,7 +61,7 @@
 <script setup>
 import { ref, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, MoreFilled } from '@element-plus/icons-vue'
+import { ArrowLeft, MoreFilled, ChatDotRound } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import ChatMessage from './components/ChatMessage.vue'
 import ChatInput from './components/ChatInput.vue'
@@ -234,42 +232,85 @@ onMounted(() => {
 })
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .chat-container {
   display: flex;
   flex-direction: column;
   height: calc(100vh - 84px);
-  background: #f5f7fa;
+  background: #f7f8fa;
 }
+
+/* 顶部栏 */
 .chat-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 16px;
+  padding: 12px 24px;
   background: #fff;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid #e5e6eb;
   flex-shrink: 0;
 }
 .header-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  min-width: 0;
+}
+.back-btn {
+  color: #4e5969;
 }
 .header-title {
   font-size: 16px;
   font-weight: 600;
+  color: #1d2129;
+  white-space: nowrap;
 }
+.header-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.tag-difficulty {
+  color: #4e5969;
+  background: #f2f3f5;
+}
+.tag-pressure {
+  color: #f53f3f;
+  background: #fff2f2;
+}
+
+/* 消息列表 */
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 20px 16px;
+  padding: 24px 24px 16px;
 }
+
+/* 空白初始状态 */
 .chat-empty {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   height: 100%;
+
+  .empty-title {
+    margin: 16px 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #1d2129;
+  }
+  .empty-desc {
+    margin: 0;
+    font-size: 13px;
+    color: #86909c;
+  }
 }
+
 .chat-streaming {
   opacity: 0.8;
 }

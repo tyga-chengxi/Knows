@@ -2,19 +2,19 @@
   <div class="sidebar-logo-container" :class="{ 'collapse': collapse }">
     <transition name="sidebarLogoFade">
       <router-link v-if="collapse" key="collapse" class="sidebar-logo-link" to="/">
-        <img v-if="logo" :src="logo" class="sidebar-logo" />
-        <h1 v-else class="sidebar-title">{{ title }}</h1>
+        <h1 class="sidebar-title">Knows</h1>
       </router-link>
       <router-link v-else key="expand" class="sidebar-logo-link" to="/">
-        <img v-if="logo" :src="logo" class="sidebar-logo" />
-        <h1 class="sidebar-title">{{ title }}</h1>
+        <div class="logo-brand">
+          <h1 class="sidebar-title">Knows</h1>
+          <span class="logo-subtitle">秋招AI面试助手</span>
+        </div>
       </router-link>
     </transition>
   </div>
 </template>
 
 <script setup>
-import logo from '@/assets/logo/logo.png'
 import useSettingsStore from '@/store/modules/settings'
 import variables from '@/assets/styles/variables.module.scss'
 
@@ -25,11 +25,10 @@ defineProps({
   }
 })
 
-const title = import.meta.env.VITE_APP_TITLE
 const settingsStore = useSettingsStore()
 const sideTheme = computed(() => settingsStore.sideTheme)
 
-// 获取Logo背景色
+// 获取Logo背景色（品牌区比侧边栏更深，形成识别区）
 const getLogoBackground = computed(() => {
   if (settingsStore.isDark) {
     return 'var(--sidebar-bg)'
@@ -37,7 +36,7 @@ const getLogoBackground = computed(() => {
   if (settingsStore.navType == 3) {
     return variables.menuLightBg
   }
-  return sideTheme.value === 'theme-dark' ? variables.menuBg : variables.menuLightBg
+  return sideTheme.value === 'theme-dark' ? '#000b17' : variables.menuLightBg
 })
 
 // 获取Logo文字颜色
@@ -67,35 +66,50 @@ const getLogoTextColor = computed(() => {
   height: 50px;
   line-height: 50px;
   background: v-bind(getLogoBackground);
-  text-align: center;
   overflow: hidden;
 
   & .sidebar-logo-link {
     height: 100%;
     width: 100%;
 
-    & .sidebar-logo {
-      width: 32px;
-      height: 32px;
-      vertical-align: middle;
-      margin-right: 12px;
-    }
-
     & .sidebar-title {
-      display: inline-block;
       margin: 0;
       color: v-bind(getLogoTextColor);
       font-weight: 600;
       line-height: 50px;
-      font-size: 14px;
+      font-size: 16px;
       font-family: Avenir, Helvetica Neue, Arial, Helvetica, sans-serif;
-      vertical-align: middle;
     }
   }
 
+  /* 展开态：Knows + 副标题 两行品牌区 */
+  & .logo-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 50px;
+    padding-left: 20px;
+    text-align: left;
+
+    .sidebar-title {
+      line-height: 1.1;
+      letter-spacing: 1px;
+    }
+
+    .logo-subtitle {
+      margin-top: 4px;
+      font-size: 10px;
+      line-height: 1;
+      color: rgba(255, 255, 255, 0.55);
+      letter-spacing: 0.5px;
+    }
+  }
+
+  /* 折叠态：仅 Knows 居中 */
   &.collapse {
-    .sidebar-logo {
-      margin-right: 0px;
+    .sidebar-title {
+      font-size: 15px;
+      text-align: center;
     }
   }
 }

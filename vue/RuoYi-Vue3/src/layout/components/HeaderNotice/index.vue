@@ -111,16 +111,16 @@ function markAllRead() {
   .svg-icon { width: 1.2em; height: 1.2em; vertical-align: -0.2em; }
   .notice-badge {
     position: absolute;
-    top: 7px;
-    right: -3px;
-    background: #f56c6c;
+    top: 8px;
+    right: -4px;
+    background: #165dff;
     color: #fff;
-    border-radius: 10px;
-    font-size: 10px;
-    height: 16px;
-    line-height: 16px;
-    padding: 0 4px;
-    min-width: 16px;
+    border-radius: 9px;
+    font-size: 9px;
+    height: 14px;
+    line-height: 14px;
+    padding: 0 3px;
+    min-width: 14px;
     text-align: center;
     white-space: nowrap;
     pointer-events: none;

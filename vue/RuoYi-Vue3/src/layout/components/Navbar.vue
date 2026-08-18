@@ -12,14 +12,6 @@
       <template v-if="appStore.device !== 'mobile'">
         <header-search id="header-search" class="right-menu-item" />
 
-        <el-tooltip content="源码地址" effect="dark" placement="bottom">
-          <ruo-yi-git id="ruoyi-git" class="right-menu-item hover-effect" />
-        </el-tooltip>
-
-        <el-tooltip content="文档地址" effect="dark" placement="bottom">
-          <ruo-yi-doc id="ruoyi-doc" class="right-menu-item hover-effect" />
-        </el-tooltip>
-
         <screenfull id="screenfull" class="right-menu-item hover-effect" />
 
         <el-tooltip content="主题模式" effect="dark" placement="bottom">
@@ -74,8 +66,6 @@ import Hamburger from '@/components/Hamburger'
 import Screenfull from '@/components/Screenfull'
 import SizeSelect from '@/components/SizeSelect'
 import HeaderSearch from '@/components/HeaderSearch'
-import RuoYiGit from '@/components/RuoYi/Git'
-import RuoYiDoc from '@/components/RuoYi/Doc'
 import useAppStore from '@/store/modules/app'
 import useUserStore from '@/store/modules/user'
 import useLockStore from '@/store/modules/lock'
@@ -241,15 +231,21 @@ async function toggleTheme(event) {
       padding: 0 8px;
       height: 100%;
       font-size: 18px;
-      color: #5a5e66;
+      color: #8c8c8c;
       vertical-align: text-bottom;
 
       &.hover-effect {
+        width: 36px;
+        height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         cursor: pointer;
         transition: background 0.3s;
+        border-radius: 50%;
 
         &:hover {
-          background: rgba(0, 0, 0, 0.025);
+          background: #f5f5f5;
         }
       }
 
@@ -267,9 +263,16 @@ async function toggleTheme(event) {
       }
     }
 
+    #header-notice {
+      margin-right: 6px;
+    }
+
     .avatar-container {
+      width: auto;
+      height: 100%;
       margin-right: 0px;
-      padding-right: 0px;
+      padding: 0 16px 0 8px;
+      border-radius: 0;
 
       .avatar-wrapper {
         margin-top: 10px;
@@ -289,7 +292,8 @@ async function toggleTheme(event) {
           left: 0px;
           bottom: 10px;
           font-size: 14px;
-          font-weight: bold;
+          font-weight: 500;
+          color: #1f2937;
         }
 
         i {
