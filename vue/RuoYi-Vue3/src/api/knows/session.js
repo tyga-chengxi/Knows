@@ -1,6 +1,15 @@
 import request from '@/utils/request'
 import { saveAs } from 'file-saver'
 
+/** 创建会话（三步向导：职业 × 难度 × 面试官） */
+export function createSession(data) {
+  return request({
+    url: '/knows/session/create',
+    method: 'post',
+    data: data
+  })
+}
+
 /**
  * 历史会话列表（分页，复盘入口，行级数据过滤在后端）
  * @param {Object} params { pageNum, pageSize, status } status 空=全部 / 0进行中 / 1已结束 / 2已归档

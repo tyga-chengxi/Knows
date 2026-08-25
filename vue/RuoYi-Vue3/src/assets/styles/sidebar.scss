@@ -62,6 +62,13 @@
 
     .svg-icon {
       margin-right: 10px !important;
+      opacity: 0.75;
+    }
+
+    // 选中态图标提亮，与蓝色文字一致
+    .el-menu-item.is-active .svg-icon,
+    .el-sub-menu.is-active > .el-sub-menu__title .svg-icon {
+      opacity: 1;
     }
 
     .el-menu {
@@ -74,8 +81,8 @@
       overflow: hidden !important;
       text-overflow: ellipsis !important;
       white-space: nowrap !important;
-      height: 44px !important;
-      line-height: 44px !important;
+      height: 48px !important;
+      line-height: 48px !important;
     }
 
     .el-menu-item .el-menu-tooltip__trigger {
@@ -117,23 +124,30 @@
       box-shadow: 2px 0 8px rgba(0, 0, 0, 0.4);
       border-right: none;
 
+      // 选中项：左侧蓝色高亮条 + 蓝色文字 + 浅蓝底
       .el-menu-item.is-active {
         position: relative;
 
         &::before {
           content: '';
           position: absolute;
-          inset: 0;
-          background-color: var(--current-color-dark-bg, rgba(64, 158, 255, 0.2));
+          left: 0;
+          top: 0;
+          bottom: 0;
+          width: 3px;
+          background-color: #165dff;
           pointer-events: none;
           z-index: 1;
         }
       }
 
+      .el-menu-item.is-active,
       .el-sub-menu.is-active > .el-sub-menu__title {
-        color: var(--current-color, #409eff) !important;
+        color: #165dff !important;
+        background-color: rgba(22, 93, 255, 0.16) !important;
       }
 
+      // 非选中项 hover：浅透明背景
       .el-menu-item:not(.is-active),
       .submenu-title-noDropdown,
       .el-sub-menu__title {
@@ -150,7 +164,7 @@
         }
 
         &:hover::before {
-          background-color: var(--current-color-dark-bg, rgba(64, 158, 255, 0.2));
+          background-color: rgba(255, 255, 255, 0.04);
         }
       }
     }

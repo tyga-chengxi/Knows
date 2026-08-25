@@ -14,6 +14,12 @@
           <el-table-column label="面试官" prop="roleName" min-width="140">
             <template #default="{ row }">{{ row.roleName || '-' }}</template>
           </el-table-column>
+          <el-table-column label="职业" prop="careerName" min-width="120">
+            <template #default="{ row }">{{ row.careerName || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="难度" width="80" align="center">
+            <template #default="{ row }">{{ row.difficultyLevel != null ? 'Lv.' + row.difficultyLevel : '-' }}</template>
+          </el-table-column>
           <el-table-column label="面试类型" width="110" align="center">
             <template #default="{ row }">{{ typeText(row.interviewType) }}</template>
           </el-table-column>
@@ -72,6 +78,8 @@
         </div>
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="面试官">{{ review.roleName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="职业">{{ review.careerName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="难度">{{ review.difficultyLevel != null ? 'Lv.' + review.difficultyLevel : '-' }}</el-descriptions-item>
           <el-descriptions-item label="状态">{{ statusText(review.status) }}</el-descriptions-item>
           <el-descriptions-item label="面试类型">{{ typeText(review.interviewType) }}</el-descriptions-item>
           <el-descriptions-item label="总轮数">{{ review.totalRounds ?? '-' }}</el-descriptions-item>

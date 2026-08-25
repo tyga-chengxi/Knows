@@ -9,10 +9,10 @@ $yellow: #FEC171;
 $panGreen: #30B08F;
 
 // 默认主题变量
-$menuText: #bfcbd9;
-$menuActiveText: #409eff;
-$menuBg: #1a1f2e;
-$menuHover: #263445;
+$menuText: rgba(255, 255, 255, 0.85);
+$menuActiveText: #165dff;
+$menuBg: #001529;
+$menuHover: rgba(255, 255, 255, 0.04);
 
 // 浅色主题theme-light
 $menuLightBg: #ffffff;
@@ -25,11 +25,11 @@ $base-sidebar-width: 200px;
 $sideBarWidth: 200px;
 
 // 菜单暗色变量
-$base-menu-color: rgba(255,255,255,.65);
+$base-menu-color: rgba(255, 255, 255, 0.65);
 $base-menu-color-active: #ffffff;
-$base-menu-background: #1a1f2e;
-$base-sub-menu-background: #141824;
-$base-sub-menu-hover: rgba(255,255,255,.06);
+$base-menu-background: #001529;
+$base-sub-menu-background: #000f23;
+$base-sub-menu-hover: rgba(255, 255, 255, 0.06);
 
 // 组件变量
 $--color-primary: #409EFF;

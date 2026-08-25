@@ -60,6 +60,18 @@
             >{{ tag }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="归属" width="80" align="center">
+          <template #default="scope">
+            <el-tag :type="scope.row.isPublic === '1' ? 'success' : 'info'" size="small">
+              {{ scope.row.isPublic === '1' ? '公共' : '个人' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="所属职业" width="110" align="center">
+          <template #default="scope">
+            {{ careerName(scope.row.careerId) }}
+          </template>
+        </el-table-column>
         <el-table-column label="来源" prop="source" width="120" :show-overflow-tooltip="true" />
         <el-table-column label="状态" width="80" align="center">
           <template #default="scope">
@@ -119,6 +131,23 @@
             </el-form-item>
           </el-col>
         </el-row>
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="是否公开" prop="isPublic">
+              <el-radio-group v-model="form.isPublic">
+                <el-radio value="0">私密（仅自己可见）</el-radio>
+                <el-radio value="1">公开（全员可召回）</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="所属职业" prop="careerId">
+              <el-select v-model="form.careerId" placeholder="通用（不挂职业）" clearable filterable style="width: 100%">
+                <el-option v-for="c in careerOptions" :key="c.careerId" :label="c.careerName" :value="c.careerId" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
         <el-form-item label="知识正文" prop="content">
           <el-input
             v-model="form.content"
@@ -162,6 +191,17 @@
         <el-form-item label="来源">
           <el-input v-model="uploadForm.source" placeholder="留空则用文件名" />
         </el-form-item>
+        <el-form-item label="是否公开">
+          <el-radio-group v-model="uploadForm.isPublic">
+            <el-radio value="0">私密</el-radio>
+            <el-radio value="1">公开</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="所属职业">
+          <el-select v-model="uploadForm.careerId" placeholder="通用（不挂职业）" clearable filterable style="width: 100%">
+            <el-option v-for="c in careerOptions" :key="c.careerId" :label="c.careerName" :value="c.careerId" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <div class="dialog-footer">
@@ -175,6 +215,7 @@
 
 <script setup name="KnowsKnowledge">
 import { listKnowledge, getKnowledge, addKnowledge, updateKnowledge, delKnowledge, changeKnowledgeStatus, uploadKnowledge } from "@/api/knows/knowledge"
+import { listAvailableCareers } from "@/api/knows/career"
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = useDict("sys_normal_disable")
@@ -192,7 +233,24 @@ const title = ref("")
 /** 上传 */
 const uploadOpen = ref(false)
 const uploadLoading = ref(false)
-const uploadForm = reactive({ file: null, tags: '', source: '' })
+const uploadForm = reactive({ file: null, tags: '', source: '', isPublic: '0', careerId: undefined })
+
+/** 职业下拉（挂载/展示用） */
+const careerOptions = ref([])
+
+/** 职业名映射（未挂载显示"通用"） */
+function careerName(careerId) {
+  if (careerId == null) return '通用'
+  const c = careerOptions.value.find(item => item.careerId === careerId)
+  return c ? c.careerName : String(careerId)
+}
+
+/** 加载职业下拉 */
+function loadCareers() {
+  listAvailableCareers().then(res => {
+    careerOptions.value = res.data || []
+  }).catch(() => {})
+}
 
 const data = reactive({
   form: {},
@@ -254,6 +312,8 @@ function reset() {
     content: undefined,
     tags: undefined,
     source: undefined,
+    isPublic: "0",
+    careerId: undefined,
     status: "0"
   }
   proxy.resetForm("knowledgeRef")
@@ -319,6 +379,8 @@ function handleUpload() {
   uploadForm.file = null
   uploadForm.tags = ''
   uploadForm.source = ''
+  uploadForm.isPublic = '0'
+  uploadForm.careerId = undefined
   uploadOpen.value = true
 }
 
@@ -338,6 +400,10 @@ function submitUpload() {
   formData.append("file", uploadForm.file)
   formData.append("tags", uploadForm.tags)
   formData.append("source", uploadForm.source)
+  formData.append("isPublic", uploadForm.isPublic)
+  if (uploadForm.careerId != null) {
+    formData.append("careerId", uploadForm.careerId)
+  }
   uploadKnowledge(formData).then(response => {
     proxy.$modal.msgSuccess(response.msg)
     uploadOpen.value = false
@@ -347,6 +413,7 @@ function submitUpload() {
   })
 }
 
+loadCareers()
 getList()
 </script>
 

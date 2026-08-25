@@ -7,7 +7,7 @@
       <p class="hero-subtitle">AI模拟面试 · 语音实时作答 · 面试复盘 · 专项题库训练</p>
       <p class="hero-desc">一站式求职面试备考工具，复刻真实面试流程，帮助求职者查漏补缺、锻炼口头表达能力。</p>
       <div class="hero-actions">
-        <el-button class="hero-btn primary" @click="go('/knows/role')">开始模拟面试</el-button>
+        <el-button class="hero-btn primary" @click="go('/knows/start')">开始模拟面试</el-button>
         <el-button class="hero-btn secondary" @click="go('/knows/knowledge')">题库练习</el-button>
       </div>
     </section>

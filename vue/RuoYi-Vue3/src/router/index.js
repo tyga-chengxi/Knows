@@ -90,24 +90,24 @@ export const constantRoutes = [
       }
     ]
   },
-  {
-    path: '/knows/role-manage',
-    component: Layout,
-    hidden: true,
-    redirect: 'noredirect',
-    children: [
-      {
-        path: '',
-        component: () => import('@/views/knows/role/manage'),
-        name: 'KnowsRoleManage',
-        meta: { title: '面试官管理' }
-      }
-    ]
-  }
 ]
 
 // 动态路由，基于用户权限动态去加载
 export const dynamicRoutes = [
+  {
+    path: '/knows/chat',
+    component: Layout,
+    hidden: true,
+    permissions: ['knows:chat:history'],
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/knows/chat/index'),
+        name: 'KnowsChat',
+        meta: { title: 'AI面试', activeMenu: '/knows/start' }
+      }
+    ]
+  },
   {
     path: '/system/user-auth',
     component: Layout,

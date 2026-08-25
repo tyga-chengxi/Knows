@@ -65,7 +65,7 @@ import { ArrowLeft, MoreFilled, ChatDotRound } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import ChatMessage from './components/ChatMessage.vue'
 import ChatInput from './components/ChatInput.vue'
-import { getChatHistory, clearChatContext, endSession, createSession } from '@/api/knows/chat'
+import { getChatHistory, clearChatContext, endSession } from '@/api/knows/chat'
 import { getConfigKey } from '@/api/system/config'
 import { requestStream } from '@/utils/stream'
 
@@ -92,7 +92,8 @@ async function loadHistory() {
     const res = await getChatHistory(sessionId.value)
     if (res.data) {
       messages.value = res.data.messages || []
-      roleName.value = res.data.roleName || roleName.value
+      // 阶段3+4：头部信息由会话快照驱动（面试官名/难度/压力模式）
+      roleName.value = res.data.interviewerName || roleName.value
       difficultyLevel.value = res.data.difficultyLevel
       pressureMode.value = res.data.pressureMode
     }
@@ -103,20 +104,10 @@ async function loadHistory() {
 
 /** 发送消息（SSE 流式） */
 async function handleSend(content) {
-  // 没有 sessionId 时自动创建
+  // 没有 sessionId：阶段3起创建入口唯一化，统一跳转三步向导 start 页
   if (!sessionId.value) {
-    try {
-      // 从路由参数或 localStorage 获取 roleId
-      const roleId = route.query.roleId || localStorage.getItem('currentRoleId') || 1
-      const res = await createSession(roleId)
-      sessionId.value = res.data.sessionId
-      roleName.value = res.data.roleName || roleName.value
-      // 更新URL（动态菜单 path 无参数位，sessionId 走 query）
-      router.replace({ query: { sessionId: sessionId.value } })
-    } catch (e) {
-      ElMessage.error('创建会话失败')
-      return
-    }
+    router.push({ path: '/knows/start' })
+    return
   }
 
   // 添加用户消息到列表
@@ -209,9 +200,9 @@ async function handleContextMenu(command) {
   }
 }
 
-/** 返回 */
+/** 返回（回到开始向导重新选择；旧 /knows/role 已随角色管理退役） */
 function goBack() {
-  router.push('/knows/role')
+  router.push('/knows/start')
 }
 
 /** 滚动到底部 */
