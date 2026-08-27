@@ -164,7 +164,9 @@ function getCode() {
   getCodeImg().then(res => {
     captchaEnabled.value = res.captchaEnabled === undefined ? true : res.captchaEnabled
     if (captchaEnabled.value) {
-      codeUrl.value = "data:image/gif;base64," + res.img
+      // 后端 CaptchaController 用 ImageIO.write(...,"jpg",...) 编码，img 是纯 base64 → 声明 jpeg MIME（勿用 gif，浏览器会拒渲染）
+      // res.img 为空时置空串，避免拼出 data:image/jpeg;base64,undefined 这种非法地址
+      codeUrl.value = res.img ? "data:image/jpeg;base64," + res.img : ""
       loginForm.value.uuid = res.uuid
     }
   })
