@@ -1,0 +1,26 @@
+# 本地敏感配置（禁止入库；真实凭证只放环境变量或本机忽略文件）
+.claude/settings.local.json
+.env.local
+.env.*.local
+*.local.yml
+ruoyi-backend/ruoyi-admin/src/main/resources/application-dashscope.yml
+ruoyi-backend/ruoyi-admin/src/main/resources/application-druid.local.yml
+
+# 构建产物与依赖
+target/
+node_modules/
+dist/
+logs/
+*.log
+
+# IDE 与本地工具临时产物
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.zcode/
+
+# 操作系统临时文件
+.DS_Store
+Thumbs.db
