@@ -1,0 +1,29 @@
+
+# <type>(<scope>): <一句话中文描述>   ← 建议 50 字以内，type 用英文
+#
+# 正文（可选）：为什么这样改、影响范围，每行 72 字以内
+#
+# ── type 取值 ─────────────────────────────
+#  feat      新功能
+#  fix       修 bug
+#  refactor  重构（不加功能、不修 bug）
+#  perf      性能优化
+#  docs      文档与规范
+#  test      只动测试
+#  chore     构建、配置、依赖、脚本等杂项
+#  sql       数据库增量/部署/体检脚本
+#  revert    回滚某次提交
+#
+# ── scope 取值 ────────────────────────────
+#  chat / session / intent / rag / knowledge / resume
+#  application / report / notify / asr / quota / auth
+#  sql / ci / docs / agents / frontend / backend
+#
+# ── 提交前提醒 ────────────────────────────
+#  · 只显式 git add 本次改动文件，严禁 git add -A / git add .
+#  · 一个 commit 只做一件事；整理性提交注明「整理性」
+#  · 删除文件（尤其 SQL）单独提交并写明原因
+#  · 严禁提交任何明文口令、API Key、Token 或真实简历
+#
+# 启用本模板（本机执行一次）：
+#   git config commit.template .gitmessage.txt

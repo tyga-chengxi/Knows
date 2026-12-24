@@ -1,3 +1,11 @@
+---
+paths:
+  - "vue/RuoYi-Vue3/src/views/knows/**"
+  - "vue/RuoYi-Vue3/src/api/knows/**"
+  - "vue/RuoYi-Vue3/src/utils/stream.js"
+  - "vue/RuoYi-Vue3/src/knows-core/**"
+---
+
 # 前端开发规则
 
 涉及 `vue/RuoYi-Vue3/src/views/knows/**`、`src/api/knows/**`、`src/utils/stream.js`、Knows 相关样式时读取。授权、界面锁定与验证沿根 [AGENTS.md](../../AGENTS.md)。
@@ -21,11 +29,11 @@
 | 视图 | `views/knows/<页>/index.vue`、`components/*.vue` | 只装配模板、绑定事件 | 禁拼后端字段兜底逻辑；禁内联长业务判断 |
 
 - 新页面在 `src/router/index.js` 或若依菜单表注册，权限标识与后端 `@PreAuthorize` 一致。
-- 文件预算：`index.vue` < 500 行；子组件 / composable / model < 300 行；`api/knows/*.js` < 250 行。存量超限冻结清单见[技术债登记](../../docs/status/风险与技术债登记.md)。
+- 文件预算：`index.vue` < 500 行；子组件 / composable / model < 300 行；`api/knows/*.js` < 250 行。存量超限冻结清单见 [技术债登记](../../docs/status/风险与技术债登记.md)。
 
 ## 流式对话（SSE）约定
 
-- 事件类型以后端为准：`intent`（先于正文）、`delta`、`done`（含 `questionScore`、`suggestion`、`ended`、`message`）、`error`、`ping`（心跳，无业务含义）。新增事件须前后端同批改并同步 `docs/interview/02-流式输出与连接治理.md`。
+- 事件类型以后端为准：`intent`（先于正文）、`delta`、`done`（含 `questionScore`、`suggestion`、`ended`、`message`）、`error`、`ping`（心跳，无业务含义）。新增事件须前后端同批改并同步 [02-流式输出与连接治理](../../docs/interview/02-流式输出与连接治理.md)。
 - 评分块（`【评分与建议】`）由后端在流式阶段过滤，前端不得展示也不得自行解析正文里的评分。
 - 目标要求（随 `knows-core/streamClient.js` 落地生效）：离页必须中断在途请求；401 走统一登录过期处理；失败时保留用户已发送内容并允许单条重试；重复点击发送需冷却。
 
@@ -42,5 +50,5 @@
 
 ## 验证
 
-- 每次改动跑 `pnpm build:prod`，以构建输出为准。
-- 引入 Vitest 后：只测纯逻辑（SSE 解析器、`model.js`、复杂 composable），不给纯展示组件凑测试；断言不依赖 className、DOM 层级与长文案。
+- 当前每次改动必跑 `cd vue/RuoYi-Vue3; pnpm build:prod`，以构建输出为准。
+- 前端测试单位、防脆化「三不断」（不断 `className`、不断非语义 DOM 层级、不断长句修饰文案）与隔离清单细则统一见 [统一测试规范](testing.md)（阶段 3 引入 Vitest 后生效）。
