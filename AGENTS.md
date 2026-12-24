@@ -81,14 +81,13 @@ Claude Code、Gemini、Codex、Cursor 等所有 AI 工具共用的唯一入口�
 
 | 改动范围 | 当前必跑 | 备注 |
 |---|---|---|
-| 后端 | `cd ruoyi-backend; mvn -q -pl ruoyi-admin -am -DskipTests compile` | 需本机可用 Maven（PATH 未检出时可用 IDE 内置 Maven 执行同一目标） |
-| 后端 L1 纯逻辑测试 | `mvn -q -pl ruoyi-admin test -Dtest=<相关测试类>` | **阶段 3 落地后生效**（当前无测试依赖，见技术债） |
-| 前端 | `cd vue/RuoYi-Vue3; pnpm build:prod` | 构建门禁 |
-| 前端纯逻辑测试 | `pnpm test <文件>` | **阶段 3 引入 Vitest 后生效** |
+| 静态守卫（全仓） | `node scripts/run-guards.mjs`；改守卫另跑 `node --test scripts/__tests__/guards.test.mjs` | pre-push 自动跑（<30s），覆盖密钥/预算/文档断链/`AGENTS.md` 字节/quarantine |
+| 后端编译 + L1 单测 | `cd ruoyi-backend; mvn -pl ruoyi-admin -am test '-Dfile.encoding=UTF-8'` | 零库零容器纯逻辑单测；PowerShell 5.1 需给 `-D` 参数加单引号；PATH 无 `mvn` 时用本机 `mvn.cmd` + `JAVA_HOME`（JDK 17） |
+| 前端单测 + 构建 | `cd vue/RuoYi-Vue3; pnpm check`（含 `pnpm test` + `pnpm build:prod`） | Vitest 纯逻辑单测 + Vite 生产构建门禁 |
 | SQL | 只做静态核对（幂等守卫、业务键、授权 `insert ignore`），标「待人工验证」 | 不连库 |
 | 界面 | 用户在浏览器自行验收；AI 不得声称已目视确认 | |
 
-- **门禁分层目标（阶段 5 落地）**：commit 零检查 → pre-push 仅跑轻量静态守卫（密钥/文件预算/文档断链/`AGENTS.md` 字节/quarantine，<30s，禁构建与测试）→ push CI（GitHub Actions：静态守卫 + 编译 + L1 单测 + 前端构建与 Vitest）→ 夜间/手动 CI（L2/L3 隔离库，禁真实模型调用）。
+- **门禁分层**：commit 零检查 → pre-push 跑 5 项轻量静态守卫（`scripts/git-hooks/install.ps1` 或 `install.sh` 激活，禁构建与测试）→ push CI（`.github/workflows/ci.yml`：静态守卫 + 后端 L1 + 前端 Vitest 与构建）→ 夜间/手动 CI（L2/L3 隔离库，**阶段 6 落地**，禁真实模型调用）。
 
 ## Git
 
