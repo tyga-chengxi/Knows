@@ -7,11 +7,38 @@ ruoyi:
   # 版权年份
   copyrightYear: 2026
   # 文件路径 示例（ Windows配置D:/ruoyi/uploadPath，Linux配置 /home/ruoyi/uploadPath）
-  profile: D:/ruoyi/uploadPath
+  # 部署：服务器为 Linux，已按若依默认改为 /home/ruoyi/uploadPath；目录需存在且有写权限（mkdir -p 后 chmod）
+  profile: /home/ruoyi/uploadPath
   # 获取ip地址开关
   addressEnabled: false
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: math
+
+# Knows 业务配置
+knows:
+  resume:
+    # 简历原文件存储根目录（**私有目录**，不可指向 ruoyi.profile 公共静态映射，避免链接泄露个人信息）
+    # 仅通过带鉴权的 GET /knows/resume/download/{resumeId} 下载；部署时确保目录存在且进程有写权限
+    storePath: ${user.home}/knows-resume
+  # 意图路由：关闭后仅保留「规则命中 + 长度放电 + 兜底作答」，不再调用模型分类
+  intent:
+    llm-enabled: true
+  # 消息通知：周报生成时间（投递提醒固定每 60s 扫描一次，由用户设置里的间隔天数节流）
+  notify:
+    # 周日 20:00（须加引号，cron 里的 * 与 ? 在 YAML 中要避免被当作别名）
+    # 改后需重启；如需管理员在「系统监控→定时任务」维护，可另注册 sys_job
+    # （invoke_target = knowsNotifyTask.sendWeeklyReports），切勿两套同时启用造成重复生成
+    weekly-cron: "0 0 20 ? * SUN"
+  # 检索链路：候选窗口与重排精排
+  rag:
+    # 单次检索参与打分的候选行上界（关键词命中窗口 ∪ 最近入库窗口，各取一半）；
+    # ≤0 表示不限窗口（仅评测对照实验用，生产勿设）
+    candidate-limit: 200
+    # 是否启用 gte-rerank 精排（关闭=只走混合召回粗排；重排失败会自动降级为粗排顺序）
+    rerank-enabled: true
+    rerank-model: gte-rerank-v2
+    # 重排超时（毫秒）：重排属增强环节，宁可放弃也不拖慢首字延迟
+    rerank-timeout-ms: 800
 
 # 开发环境配置
 server:
@@ -53,6 +80,31 @@ spring:
     basename: i18n/messages
   profiles:
     active: druid,dashscope
+  # 邮件通道（周报复盘 / 投递跟进提醒）
+  # 设计取舍：host/port 给安全默认值，username/password 默认置空 —— 保证 JavaMailSender 总能装配成功；
+  #          未配凭证时 KnowsMailSender.isConfigured()=false，任务照常生成内容但不发信（本地可跑通、可演示）。
+  # 与 soul_chat 的差异：那边把真实 QQ 授权码当兜底值写进了配置文件（凭证入仓），这里只认环境变量、不写兜底值。
+  mail:
+    host: ${MAIL_HOST:smtp.qq.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+  # 定时任务调度线程池：默认单线程。Knows 有两个 @Scheduled 任务（提醒每 60s 扫描、周报周日生成），
+  # 周报生成会逐个用户调大模型（可能耗时数分钟），单线程会把每 60 秒的提醒扫描一起堵住 → 调成 2。
+  task:
+    scheduling:
+      pool:
+        size: 2
   # 文件上传
   servlet:
     multipart:
@@ -68,8 +120,8 @@ spring:
   data:
     # redis 配置
     redis:
-      # 地址
-      host: localhost
+      # 地址（部署：Redis 与后端同机，用 127.0.0.1 避免 localhost 解析到 ::1 连不上）
+      host: 127.0.0.1
       # 端口，默认为6379
       port: 6379
       # 数据库索引
@@ -92,8 +144,8 @@ spring:
 token:
   # 令牌自定义标识
   header: Authorization
-  # 令牌密钥
-  secret: abcdefghijklmnopqrstuvwxyz
+  # 令牌密钥（JWT）：只从环境变量读取，无弱默认值；未设置时启动失败
+  secret: ${TOKEN_SECRET}
   # 令牌有效期（默认30分钟）
   expireTime: 30
 

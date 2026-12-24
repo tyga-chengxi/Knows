@@ -1,16 +1,7 @@
 {
   "permissions": {
     "allow": [
-      "Bash(npm install *)",
-      "Bash(mysql -u root -p200410 -h localhost knows -e \"SHOW TABLES;\")",
-      "Bash(mysql -u root -p200410 -h localhost knows -e ' *)",
-      "Bash(mysql -u root -p200410 -h localhost knows -e \"SELECT COUNT\\(*\\) FROM sys_role_menu WHERE role_id = 3;\")",
-      "Bash(mysql -u root -p200410 -h localhost knows -e \"SELECT * FROM sys_role_menu WHERE role_id = 3;\")",
-      "Bash(mysql -u root -p200410 -h localhost knows -e \"SELECT menu_id, menu_name, perms, menu_type FROM sys_menu WHERE menu_id IN \\(2000,2001,2002,2003,2004,2005\\);\")",
-      "Bash(mysql -u root -p200410 -h localhost knows -t -e \"SELECT menu_id, perms, menu_type, menu_name FROM sys_menu WHERE menu_id BETWEEN 2000 AND 2005;\")",
-      "Bash(mysql -u root -p200410 -h localhost knows -e \"SELECT menu_id, menu_name FROM sys_menu WHERE menu_id=2000 OR menu_id=2001;\")",
-      "Bash(mysql -h localhost -P 3306 -uroot -p200410 knows)",
-      "Bash(mysql -h localhost -P 3306 -uroot -p200410 --default-character-set=utf8mb4 knows -N -e \"SELECT sender, LEFT\\(content, 30\\) body, round_num, question_score, LEFT\\(suggestion, 20\\) sug, token_usage, created_at FROM knows_chat_record ORDER BY created_at;\")"
+      "Bash(npm install *)"
     ]
   }
 }

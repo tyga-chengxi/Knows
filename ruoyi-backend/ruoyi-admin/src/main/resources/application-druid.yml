@@ -6,9 +6,14 @@ spring:
         druid:
             # 主库数据源
             master:
-                url: jdbc:mysql://localhost:3306/knows?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
-                username: root
-                password: 200410
+                # 库地址：服务器 export DB_HOST=106.14.176.93（线上 MariaDB 10.5）；不设则回落本机 MySQL，本地开发不受影响
+                url: jdbc:mysql://${DB_HOST:127.0.0.1}:3306/knows?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+                # 数据库凭证只从环境变量注入，**无默认值兜底**（铁律：禁止硬编码密钥）。
+                # 未注入时 Spring 不会解析占位符，而是把字面量 "${DB_USERNAME}" 当用户名发给驱动，
+                # 报 1045 Access denied for user '${DB_USERNAME}'@'localhost' —— 该报错是环境变量没读到，不是口令错。
+                # 环境变量在进程启动时快照：setx/系统属性面板改完必须完全退出并重启 IDE 或新开终端才生效。
+                username: ${DB_USERNAME}
+                password: ${DB_PASSWORD}
             # 从库数据源
             slave:
                 # 从数据源开关/默认关闭
@@ -20,7 +25,7 @@ spring:
             initialSize: 5
             # 最小连接池数量
             minIdle: 10
-            # 最大连接池数量
+            # 最大连接池数量·
             maxActive: 20
             # 配置获取连接等待超时的时间
             maxWait: 60000
@@ -42,13 +47,14 @@ spring:
             webStatFilter: 
                 enabled: true
             statViewServlet:
-                enabled: true
-                # 设置白名单，不填则允许所有访问
-                allow:
+                # 默认关闭 Druid 控制台；确需启用时显式设置 DRUID_CONSOLE_ENABLED=true
+                enabled: ${DRUID_CONSOLE_ENABLED:false}
+                # 仅允许本机访问（多个 IP 用逗号分隔），不写空 allow 放行全部来源
+                allow: ${DRUID_ALLOW:127.0.0.1}
                 url-pattern: /druid/*
-                # 控制台管理用户名和密码
-                login-username: ruoyi
-                login-password: 123456
+                # 控制台账号口令只从环境变量读取，不提供弱默认口令
+                login-username: ${DRUID_USERNAME:}
+                login-password: ${DRUID_PASSWORD:}
             filter:
                 stat:
                     enabled: true
