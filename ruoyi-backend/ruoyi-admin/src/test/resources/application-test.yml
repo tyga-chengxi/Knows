@@ -1,0 +1,7 @@
+# Knows 自动化测试环境配置（严禁写入任何真实密钥、口令或开发库连接）
+# L1 纯逻辑单测不启动 Spring 容器；本文件为后续 L2/L3 隔离库测试预留安全默认项。
+knows:
+  intent:
+    llm-enabled: false
+  rag:
+    rerank-enabled: false

@@ -104,6 +104,13 @@
             <version>3.0.3</version>
         </dependency>
 
+        <!-- 单元测试底座（JUnit 5 + Mockito + AssertJ，版本由 spring-boot-dependencies 托管） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 
     <build>
