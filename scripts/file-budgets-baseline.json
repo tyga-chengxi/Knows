@@ -1,0 +1,29 @@
+{
+  "description": "Knows 存量超限文件冻结基线（只减不增；按 master 实测物理行数校准）",
+  "frozenFiles": {
+    "ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/service/impl/AiServiceImpl.java": {
+      "limit": 600,
+      "baselineLines": 710
+    },
+    "ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/service/impl/KnowsResumeServiceImpl.java": {
+      "limit": 600,
+      "baselineLines": 604
+    },
+    "vue/RuoYi-Vue3/src/views/knows/application/index.vue": {
+      "limit": 500,
+      "baselineLines": 884
+    },
+    "vue/RuoYi-Vue3/src/views/knows/resume/index.vue": {
+      "limit": 500,
+      "baselineLines": 708
+    },
+    "vue/RuoYi-Vue3/src/views/knows/chat/components/ChatInput.vue": {
+      "limit": 300,
+      "baselineLines": 309
+    },
+    "vue/RuoYi-Vue3/src/views/knows/knowledge/components/RagEvalDialog.vue": {
+      "limit": 300,
+      "baselineLines": 319
+    }
+  }
+}
