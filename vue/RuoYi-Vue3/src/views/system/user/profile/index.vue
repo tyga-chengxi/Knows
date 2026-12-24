@@ -55,6 +55,10 @@
                   <el-tab-pane label="修改密码" name="resetPwd">
                      <resetPwd />
                   </el-tab-pane>
+                  <!-- Knows：消息通知（周报复盘 / 投递跟进提醒开关 + 长期记忆查看） -->
+                  <el-tab-pane label="消息通知" name="notify">
+                     <notifySetting v-if="selectedTab === 'notify'" />
+                  </el-tab-pane>
                </el-tabs>
             </el-card>
          </el-col>
@@ -66,6 +70,7 @@
 import userAvatar from "./userAvatar"
 import userInfo from "./userInfo"
 import resetPwd from "./resetPwd"
+import notifySetting from "./notifySetting"
 import { getUserProfile } from "@/api/system/user"
 
 const route = useRoute()

@@ -88,8 +88,22 @@
           <el-descriptions-item label="结束时间">{{ review.endedAt || '-' }}</el-descriptions-item>
         </el-descriptions>
 
-        <!-- 综合评价 -->
-        <div v-if="review.evaluation" class="eval-box">
+        <!-- 综合评价：异步总结三态（生成中 / 失败可重试 / 完成或无需） -->
+        <div v-if="review.summarizeStatus === 'RUNNING'" class="eval-box eval-pending">
+          <div class="eval-title">综合评价</div>
+          <div class="eval-loading">
+            <el-icon class="is-loading"><Loading /></el-icon>
+            <span>综合评价生成中…（面试已结束，正在异步分析整场对话）</span>
+          </div>
+        </div>
+        <div v-else-if="review.summarizeStatus === 'FAILED' && !review.evaluation" class="eval-box eval-failed">
+          <div class="eval-title">综合评价</div>
+          <div class="eval-fail-row">
+            <span>综合评价生成失败，不影响查看下方打分问答，可稍后重试。</span>
+            <el-button link type="primary" :loading="retrying" @click="handleRetrySummary">重新生成</el-button>
+          </div>
+        </div>
+        <div v-else-if="review.evaluation" class="eval-box">
           <div class="eval-title">综合评价</div>
           <div class="eval-content">{{ review.evaluation }}</div>
         </div>
@@ -124,9 +138,10 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import { listSessions, getSessionReview, exportSessionWord } from '@/api/knows/session'
+import { listSessions, getSessionReview, exportSessionWord, retrySummary } from '@/api/knows/session'
+import { Loading } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
@@ -141,6 +156,9 @@ const drawerVisible = ref(false)
 const reviewLoading = ref(false)
 const review = ref({})
 const exporting = ref(false)
+const retrying = ref(false)
+const retrySessionId = ref('')   // 正在轮询/重试的会话ID
+let summaryTimer = null           // 异步总结轮询定时器（2s/次，最长 150s 兜底）
 
 const typeText = (t) => ({ '0': '标准面试', '1': '专项刷题', '2': '自由对话' }[t] ?? '-')
 const statusText = (s) => ({ '0': '进行中', '1': '已结束', '2': '已归档' }[s] ?? '-')
@@ -165,16 +183,72 @@ function handleQuery() {
 
 /** 打开复盘详情抽屉 */
 async function openReview(row) {
+  stopSummaryPoll()
   drawerVisible.value = true
   reviewLoading.value = true
   review.value = {}
   try {
     const res = await getSessionReview(row.sessionId)
     review.value = res.data || {}
+    // 综合评价异步生成中 → 自动轮询至完成/失败
+    if (review.value.summarizeStatus === 'RUNNING') {
+      startSummaryPoll(row.sessionId)
+    }
   } catch (e) {
     ElMessage.error('复盘数据加载失败')
   } finally {
     reviewLoading.value = false
+  }
+}
+
+/** 启动异步总结轮询：RUNNING → 每2s拉取，至 DONE/FAILED/NONE 或超时(150s)停止 */
+function startSummaryPoll(sessionId) {
+  stopSummaryPoll()
+  retrySessionId.value = sessionId
+  let attempts = 0
+  summaryTimer = setInterval(async () => {
+    if (!drawerVisible.value || ++attempts > 75) {
+      stopSummaryPoll()
+      return
+    }
+    try {
+      const res = await getSessionReview(sessionId)
+      const fresh = res.data || {}
+      review.value = fresh
+      const st = fresh.summarizeStatus
+      if (st === 'DONE' || st === 'FAILED' || st === 'NONE') {
+        stopSummaryPoll()
+        if (st === 'DONE') ElMessage.success('综合评价生成完成')
+      }
+    } catch (e) {
+      // 网络抖动忽略，等待下个周期
+    }
+  }, 2000)
+}
+
+/** 停止异步总结轮询 */
+function stopSummaryPoll() {
+  if (summaryTimer) {
+    clearInterval(summaryTimer)
+    summaryTimer = null
+  }
+  retrySessionId.value = ''
+}
+
+/** 总结失败后手动重试：触发后端异步生成并进入轮询 */
+async function handleRetrySummary() {
+  const sid = review.value.sessionId || retrySessionId.value
+  if (!sid) return
+  retrying.value = true
+  try {
+    await retrySummary(sid)
+    review.value.summarizeStatus = 'RUNNING'
+    ElMessage.success('已重新生成，完成后自动刷新')
+    startSummaryPoll(sid)
+  } catch (e) {
+    ElMessage.error('重试失败，请稍后再试')
+  } finally {
+    retrying.value = false
   }
 }
 
@@ -198,6 +272,12 @@ async function handleExport() {
 }
 
 onMounted(getList)
+
+/** 抽屉关闭时停止轮询，避免后台空转 */
+watch(() => drawerVisible.value, (v) => { if (!v) stopSummaryPoll() })
+
+/** 页面卸载清理定时器 */
+onBeforeUnmount(stopSummaryPoll)
 </script>
 
 <style scoped lang="scss">
@@ -305,6 +385,29 @@ onMounted(getList)
   line-height: 1.7;
   color: #4e5969;
   white-space: pre-wrap;
+}
+/* 综合评价-生成中 */
+.eval-pending {
+  background: #e8f3ff;
+}
+.eval-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #4e5969;
+  line-height: 1.7;
+}
+/* 综合评价-生成失败 */
+.eval-failed {
+  background: #fff7e8;
+}
+.eval-fail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #4e5969;
+  line-height: 1.7;
 }
 .review-timeline {
   margin-top: 16px;

@@ -1,11 +1,18 @@
 <template>
-  <div class="chat-message" :class="isUser ? 'message-user' : 'message-ai'">
+  <div class="chat-message" :class="[isUser ? 'message-user' : 'message-ai', { 'message-muted': isChitchat }]">
     <div class="message-avatar">
       <el-avatar :size="36" :icon="isUser ? 'User' : 'Headset'" :style="avatarStyle" />
     </div>
     <div class="message-body">
       <div class="message-meta">
         <span class="message-sender">{{ isUser ? '我' : roleName }}</span>
+        <el-tag
+          v-if="intentMeta"
+          :type="intentMeta.type"
+          size="small"
+          effect="plain"
+          class="intent-tag"
+        >{{ intentMeta.label }}</el-tag>
         <span class="message-time">{{ formatTime(createdAt) }}</span>
         <!-- TTS 朗读（浏览器原生 speechSynthesis，仅AI回复，定稿阶段四⑥可选） -->
         <el-button
@@ -38,10 +45,29 @@ const props = defineProps({
   createdAt: { type: [String, Number, Date], default: '' },
   questionScore: { type: Number, default: null },
   suggestion: { type: String, default: '' },
-  roleName: { type: String, default: 'AI面试官' }
+  roleName: { type: String, default: 'AI面试官' },
+  /** 意图标签（ANSWER/SKIP/REASK/HINT/END/CHITCHAT；空=未识别或正常作答不展示） */
+  intent: { type: String, default: '' }
 })
 
 const isUser = computed(() => props.sender === 'u')
+
+/** 闲聊消息弱化展示（该内容不进面试上下文，仅作对话留存） */
+const isChitchat = computed(() => props.intent === 'CHITCHAT')
+
+/**
+ * 意图徽标：仅在「非正常作答」时展示，避免每条消息都挂标签
+ * 与后端 KnowsIntent 取值保持一致
+ */
+const INTENT_META = {
+  SKIP: { label: '已跳过本题', type: 'info' },
+  REASK: { label: '重新提问', type: 'warning' },
+  HINT: { label: '请求提示', type: 'warning' },
+  CHITCHAT: { label: '闲聊（不计入面试）', type: 'info' },
+  END: { label: '已请求结束面试', type: 'danger' }
+}
+
+const intentMeta = computed(() => INTENT_META[props.intent] || null)
 
 const avatarStyle = computed(() => ({
   background: isUser.value ? '#165dff' : '#86909c'
@@ -138,6 +164,14 @@ onUnmounted(() => {
 .message-time {
   font-size: 11px;
   color: #86909c;
+}
+/* 意图徽标（跳过/重问/提示/闲聊/结束） */
+.intent-tag {
+  margin-right: 2px;
+}
+/* 闲聊消息弱化：不参与面试上下文，视觉上退到背景层 */
+.message-muted .message-body {
+  opacity: 0.72;
 }
 .message-content {
   font-size: 14px;

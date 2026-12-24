@@ -44,6 +44,9 @@
         <el-col :span="1.5">
           <el-button plain icon="Upload" @click="handleUpload" v-hasPermi="['knows:knowledge:add']">上传文档</el-button>
         </el-col>
+        <el-col :span="1.5">
+          <el-button plain icon="DataLine" @click="evalOpen = true" v-hasPermi="['knows:rag:eval']">检索评测</el-button>
+        </el-col>
         <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
       </el-row>
 
@@ -177,11 +180,11 @@
             :show-file-list="true"
             :limit="1"
             :on-change="handleFileChange"
-            accept=".txt,.md,.pdf"
+            accept=".txt,.md,.pdf,.docx"
           >
             <el-button type="primary" icon="FolderOpened">选择文件</el-button>
             <template #tip>
-              <p style="font-size:12px;color:#999;margin-top:4px;">支持 txt / md / pdf，单文件 ≤ 10MB</p>
+              <p style="font-size:12px;color:#999;margin-top:4px;">支持 txt / md / pdf / docx，单文件 ≤ 10MB</p>
             </template>
           </el-upload>
         </el-form-item>
@@ -210,12 +213,16 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 检索评测（运维入口：只检索不生成，用于验证检索链路改动的正负收益） -->
+    <RagEvalDialog v-model="evalOpen" />
   </div>
 </template>
 
 <script setup name="KnowsKnowledge">
 import { listKnowledge, getKnowledge, addKnowledge, updateKnowledge, delKnowledge, changeKnowledgeStatus, uploadKnowledge } from "@/api/knows/knowledge"
 import { listAvailableCareers } from "@/api/knows/career"
+import RagEvalDialog from './components/RagEvalDialog.vue'
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = useDict("sys_normal_disable")
@@ -234,6 +241,9 @@ const title = ref("")
 const uploadOpen = ref(false)
 const uploadLoading = ref(false)
 const uploadForm = reactive({ file: null, tags: '', source: '', isPublic: '0', careerId: undefined })
+
+/** 检索评测弹窗 */
+const evalOpen = ref(false)
 
 /** 职业下拉（挂载/展示用） */
 const careerOptions = ref([])

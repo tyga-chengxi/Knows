@@ -73,6 +73,23 @@
       <el-empty v-else-if="!interviewerLoading" description="该职业暂无可用面试官，请先到「面试官管理」配置">
         <el-button type="primary" plain @click="loadInterviewers">重新加载</el-button>
       </el-empty>
+
+      <!-- 可选：关联一份已分析完成的简历，AI 将针对简历内容深挖提问 -->
+      <div class="resume-pick">
+        <span class="resume-label">关联简历</span>
+        <el-select
+          v-model="resumeId"
+          placeholder="可选：针对某份简历提问"
+          clearable
+          filterable
+          style="width: 320px"
+        >
+          <el-option v-for="r in resumeOptions" :key="r.resumeId" :label="r.resumeName" :value="r.resumeId" />
+        </el-select>
+        <span class="resume-tip">
+          {{ resumeOptions.length ? '不关联则按职业方向通用提问' : '暂无已分析完成的简历，可先到「简历分析」上传' }}
+        </span>
+      </div>
     </div>
 
     <div class="start-footer">
@@ -85,13 +102,15 @@
 
 <script setup name="KnowsStart">
 import { Briefcase, Medal, User } from '@element-plus/icons-vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { listAvailableCareers } from '@/api/knows/career'
 import { listAvailableInterviewers } from '@/api/knows/interviewer'
 import { createSession } from '@/api/knows/session'
+import { listResume } from '@/api/knows/resume'
 
 const { proxy } = getCurrentInstance()
 const router = useRouter()
+const route = useRoute()
 
 const current = ref(0)
 const careerLoading = ref(true)
@@ -100,10 +119,13 @@ const creating = ref(false)
 
 const careerList = ref([])
 const interviewerList = ref([])
+const resumeOptions = ref([])
 const careerId = ref(undefined)
 const careerName = ref('')
 const difficulty = ref(undefined)
 const interviewerId = ref(undefined)
+/** 关联简历（可选）：仅列出分析成功(status=1)的简历 */
+const resumeId = ref(undefined)
 
 /** 当前步是否可前进 */
 const stepReady = computed(() => {
@@ -150,20 +172,36 @@ function loadInterviewers() {
   })
 }
 
+/** 加载可选简历（仅已分析完成的，未完成的无法注入面试） */
+function loadResumes() {
+  listResume({ pageNum: 1, pageSize: 100, analysisStatus: '1' }).then(res => {
+    resumeOptions.value = res.rows || []
+    // 从「简历分析」页跳转带入的预选（?resumeId=x）
+    const preset = route.query.resumeId
+    if (preset && resumeOptions.value.some(r => String(r.resumeId) === String(preset))) {
+      resumeId.value = Number(preset)
+    }
+  }).catch(() => {})
+}
+
 // 进入第3步时按所选职业拉取面试官
 watch(current, (v) => {
   if (v === 2) loadInterviewers()
 })
 
-/** 开始面试：三步信息落库 → 跳转聊天页 */
+/** 开始面试：三步信息 + 可选简历落库 → 跳转聊天页 */
 async function start() {
   creating.value = true
   try {
-    const res = await createSession({
+    const payload = {
       careerId: careerId.value,
       difficultyLevel: difficulty.value,
       interviewerId: interviewerId.value
-    })
+    }
+    if (resumeId.value != null) {
+      payload.resumeId = resumeId.value
+    }
+    const res = await createSession(payload)
     localStorage.setItem('currentSessionId', res.data.sessionId)
     localStorage.setItem('currentCareerName', careerName.value)
     router.push({ path: '/knows/chat', query: { sessionId: res.data.sessionId } })
@@ -175,6 +213,7 @@ async function start() {
 }
 
 loadCareers()
+loadResumes()
 </script>
 
 <style scoped>
@@ -296,5 +335,23 @@ loadCareers()
   justify-content: center;
   gap: 16px;
   margin-top: 28px;
+}
+
+.resume-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--el-border-color-light);
+}
+.resume-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.resume-tip {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

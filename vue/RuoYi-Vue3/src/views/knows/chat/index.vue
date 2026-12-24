@@ -37,6 +37,7 @@
         :question-score="msg.questionScore"
         :suggestion="msg.suggestion"
         :role-name="roleName"
+        :intent="msg.intent"
       />
       <!-- 流式渲染占位 -->
       <div v-if="streaming" class="chat-streaming">
@@ -110,10 +111,11 @@ async function handleSend(content) {
     return
   }
 
-  // 添加用户消息到列表
+  // 添加用户消息到列表（intent 待后端 intent 事件回填）
   messages.value.push({
     sender: 'u',
     content: content,
+    intent: '',
     createdAt: new Date().toISOString()
   })
   scrollToBottom()
@@ -129,11 +131,35 @@ async function handleSend(content) {
       streaming.value = true
       scrollToBottom()
     },
+    onIntent: (payload) => {
+      // 意图结果先于正文到达：直接标在刚才那条用户消息上，用户立即看到"已跳过/重新提问"等反馈
+      const intent = payload.intent || ''
+      const last = messages.value[messages.value.length - 1]
+      if (last && last.sender === 'u') {
+        last.intent = intent
+      }
+      scrollToBottom()
+    },
     onToken: (token) => {
       streamContent.value += token
       scrollToBottom()
     },
     onEnd: (result) => {
+      // 结束意图：后端已直接结束会话（未生成正文），引导去复盘
+      if (result && result.ended) {
+        streamContent.value = ''
+        streaming.value = false
+        ended.value = true
+        scrollToBottom()
+        ElMessageBox.confirm(
+          result.message || '面试已结束，正在生成复盘总结',
+          '面试已结束',
+          { confirmButtonText: '查看复盘', cancelButtonText: '留在本页', type: 'success' }
+        ).then(() => {
+          router.push({ path: '/knows/review' })
+        }).catch(() => {})
+        return
+      }
       // 流结束，把流内容转为正式消息
       messages.value.push({
         sender: 'a',

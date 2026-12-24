@@ -22,11 +22,19 @@ export function listSessions(params) {
   })
 }
 
-/** 复盘详情（会话信息 + 全量打分问答） */
+/** 复盘详情（会话信息 + 全量打分问答 + 异步总结状态） */
 export function getSessionReview(sessionId) {
   return request({
     url: '/knows/session/review/' + sessionId,
     method: 'get'
+  })
+}
+
+/** 重试异步复盘总结（结束接口已立即返回；评价生成失败后手动触发） */
+export function retrySummary(sessionId) {
+  return request({
+    url: '/knows/session/retrySummary/' + sessionId,
+    method: 'post'
   })
 }
 

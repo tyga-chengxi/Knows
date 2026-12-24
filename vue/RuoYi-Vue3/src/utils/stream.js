@@ -8,11 +8,12 @@ import { sendChatMessage } from '@/api/knows/chat'
  * @param {string} params.sessionId - 会话ID
  * @param {string} params.content - 用户消息
  * @param {Function} params.onStart - 流开始回调
+ * @param {Function} params.onIntent - 意图识别回调 (intent: object) 在正文 delta 之前到达
  * @param {Function} params.onToken - 每个 token 回调 (token: string)
  * @param {Function} params.onEnd - 流结束回调 (result: object)
  * @param {Function} params.onError - 错误回调 (error: Error)
  */
-export async function requestStream({ sessionId, content, onStart, onToken, onEnd, onError }) {
+export async function requestStream({ sessionId, content, onStart, onIntent, onToken, onEnd, onError }) {
   try {
     const response = await sendChatMessage(sessionId, content)
     if (!response.ok) {
@@ -42,6 +43,10 @@ export async function requestStream({ sessionId, content, onStart, onToken, onEn
         try {
           const parsed = JSON.parse(data)
           switch (parsed.type) {
+            case 'intent':
+              // 意图识别结果（在正文之前下发）：用于渲染意图徽标与分支提示
+              onIntent && onIntent(parsed)
+              break
             case 'delta':
               onToken && onToken(parsed.content || '')
               break
@@ -50,6 +55,9 @@ export async function requestStream({ sessionId, content, onStart, onToken, onEn
               break
             case 'error':
               onError && onError(new Error(parsed.message || '未知错误'))
+              break
+            case 'ping':
+              // 心跳：仅用于保活长连接，无业务语义
               break
           }
         } catch (e) {
@@ -62,7 +70,9 @@ export async function requestStream({ sessionId, content, onStart, onToken, onEn
     if (buffer.trim()) {
       try {
         const parsed = JSON.parse(buffer.replace(/^data:/, '').trim())
-        if (parsed.type === 'done') {
+        if (parsed.type === 'intent') {
+          onIntent && onIntent(parsed)
+        } else if (parsed.type === 'done') {
           onEnd && onEnd(parsed)
         }
       } catch (e) { /* ignore */ }
