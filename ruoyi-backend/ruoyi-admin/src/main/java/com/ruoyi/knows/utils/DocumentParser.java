@@ -1,6 +1,8 @@
 package com.ruoyi.knows.utils;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.web.multipart.MultipartFile;
 
 
@@ -13,11 +15,14 @@ import java.nio.charset.StandardCharsets;
  */
 public class DocumentParser {
 
-    /** 允许的文件后缀 */
-    public static final String[] ALLOWED_EXTENSIONS = {"txt", "md", "pdf"};
+    /** 允许的文件后缀（docx 为简历场景补充，知识库上传同时受益） */
+    public static final String[] ALLOWED_EXTENSIONS = {"txt", "md", "pdf", "docx"};
 
     /** 单文件大小上限 10MB */
     public static final long MAX_FILE_SIZE = 10 * 1024 * 1024L;
+
+    /** PDF 可抽取文本下限：低于此值视为扫描件/图片型 PDF（无法用于分析或检索） */
+    private static final int PDF_MIN_TEXT_LENGTH = 30;
 
     /**
      * 校验文件并提取纯文本
@@ -35,7 +40,9 @@ public class DocumentParser {
             case "txt" -> parseTxt(file);
             case "md" -> parseMd(file);
             case "pdf" -> parsePdf(file);
-            default -> throw new IllegalArgumentException("不支持的文件格式: " + ext + "，仅支持 txt/md/pdf");
+            case "docx" -> parseDocx(file);
+            default -> throw new IllegalArgumentException(
+                    "不支持的文件格式: " + ext + "，仅支持 txt/md/pdf/docx（.doc 请另存为 .docx 后重试）");
         };
     }
 
@@ -63,7 +70,7 @@ public class DocumentParser {
                 .trim();
     }
 
-    /** 解析 .pdf 占位（需要引入 PDFBox 依赖） */
+    /** 解析 .pdf（PDFBox 抽文本；扫描件抽不出内容时直接报错，避免下游拿到空文本） */
     private static String parsePdf(MultipartFile file) throws Exception {
             try(var document= Loader.loadPDF(file.getBytes());
              var writer=new java.io.StringWriter()){
@@ -71,9 +78,23 @@ public class DocumentParser {
                 var stripper=new PDFTextStripper();
                 stripper.setSortByPosition(true);
                 stripper.writeText(document,writer);
-                return writer.toString().trim();
+                String text = writer.toString().trim();
+                if (text.length() < PDF_MIN_TEXT_LENGTH) {
+                    throw new IllegalArgumentException(
+                            "未能从该 PDF 中提取到文字（可能是扫描件/图片型 PDF），请上传可复制文字的 PDF 或 DOCX");
+                }
+                return text;
             }
 
+    }
+
+    /** 解析 .docx（POI 抽取，保留正文与表格的原始顺序） */
+    private static String parseDocx(MultipartFile file) throws Exception {
+        try (XWPFDocument document = new XWPFDocument(file.getInputStream());
+             XWPFWordExtractor extractor = new XWPFWordExtractor(document)) {
+            String text = extractor.getText();
+            return text == null ? "" : text.trim();
+        }
     }
 
     private static String getExtension(String fileName) {

@@ -1,6 +1,9 @@
 package com.ruoyi.knows.controller;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ruoyi.common.annotation.Log;
+import com.ruoyi.common.constant.HttpStatus;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
@@ -21,9 +24,17 @@ public class KnowsKnowledgeController extends BaseController {
 
     @PreAuthorize("@ss.hasPermi('knows:knowledge:list')")
     @GetMapping("/list")
-    public TableDataInfo list(KnowsKnowledge knowledge) {
-        startPage();
-        return getDataTable(knowsKnowledgeService.selectKnowledgeList(knowledge));
+    public TableDataInfo list(KnowsKnowledge knowledge,
+                              @RequestParam(defaultValue = "1") Integer pageNum,
+                              @RequestParam(defaultValue = "10") Integer pageSize) {
+        // MP 原生分页：手动构造 TableDataInfo（与其余 knows 接口一致，统一弃用 PageHelper）
+        IPage<KnowsKnowledge> page = knowsKnowledgeService.pageKnowledge(new Page<>(pageNum, pageSize), knowledge);
+        TableDataInfo rsp = new TableDataInfo();
+        rsp.setCode(HttpStatus.SUCCESS);
+        rsp.setMsg("查询成功");
+        rsp.setRows(page.getRecords());
+        rsp.setTotal(page.getTotal());
+        return rsp;
     }
 
     @PreAuthorize("@ss.hasPermi('knows:knowledge:query')")
@@ -63,12 +74,25 @@ public class KnowsKnowledgeController extends BaseController {
     @Log(title = "知识库管理",businessType = BusinessType.IMPORT)
     @PreAuthorize("@ss.hasPermi('knows:knowledge:add')")
     @PostMapping("/upload")
-    public AjaxResult upload(@RequestParam("file")MultipartFile file,
+    public AjaxResult upload(@RequestParam("file") MultipartFile file,
                              @RequestParam(required = false) String tags,
-                             @RequestParam(required = false) String  sources
-                             ){
-        int count =knowsKnowledgeService.upload(file,tags,sources);
+                             @RequestParam(required = false) String sources,
+                             @RequestParam(required = false) String isPublic,
+                             @RequestParam(required = false) Long careerId) {
+        int count = knowsKnowledgeService.upload(file, tags, sources, isPublic, careerId);
         return success("上传成功,一共入库"+count+"条知识");
 
+    }
+
+    /**
+     * 存量知识向量重建/修复（embedding 异常或历史数据回填后调用）
+     * 遍历全部启用知识块重新向量化，返回成功行数。
+     */
+    @Log(title = "知识库管理", businessType = BusinessType.UPDATE)
+    @PreAuthorize("@ss.hasPermi('knows:knowledge:edit')")
+    @PostMapping("/reindexVector")
+    public AjaxResult reindexVector() {
+        int count = knowsKnowledgeService.reindexVector();
+        return success("已重建 " + count + " 行知识向量");
     }
 }

@@ -43,11 +43,26 @@
             <version>${mybatis-plus.version}</version>
         </dependency>
 
-        <!-- Spring AI Alibaba (DashScope大模型+ASR) -->
+        <!-- Spring AI Alibaba（对话模型走 DashScope 通义原生协议；与 DashScope SDK 直调 ASR 共存） -->
         <dependency>
             <groupId>com.alibaba.cloud.ai</groupId>
             <artifactId>spring-ai-alibaba-starter</artifactId>
             <version>1.0.0-M6.1</version>
+        </dependency>
+
+        <!-- DashScope 官方 Java SDK（文件级一句话ASR：Recognition.call(File) 直调，独立WS通道） -->
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>dashscope-sdk-java</artifactId>
+            <version>2.22.29</version>
+        </dependency>
+
+        <!-- 邮件（周报复盘 / 投递跟进提醒）：Spring Boot Mail。
+             凭证走 MAIL_USERNAME / MAIL_PASSWORD 环境变量，未配置时不发信但主流程照跑
+             （与 DASHSCOPE_API_KEY 缺失即启动失败刻意不同 —— 邮件是旁路能力，不该阻断启动） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
 
         <!-- Redisson 限流 -->

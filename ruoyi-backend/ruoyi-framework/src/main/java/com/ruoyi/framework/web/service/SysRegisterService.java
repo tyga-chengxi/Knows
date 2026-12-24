@@ -1,5 +1,7 @@
 package com.ruoyi.framework.web.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.ruoyi.common.constant.CacheConstants;
@@ -27,6 +29,8 @@ import com.ruoyi.system.service.ISysUserService;
 @Component
 public class SysRegisterService
 {
+    private static final Logger log = LoggerFactory.getLogger(SysRegisterService.class);
+
     @Autowired
     private ISysUserService userService;
 
@@ -87,9 +91,33 @@ public class SysRegisterService
             else
             {
                 AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.REGISTER, MessageUtils.message("user.register.success")));
+                // 注册成功：自动绑定默认角色，保证新用户登录后有菜单权限（knows.register.roleId，默认5普通求职用户）
+                bindDefaultRole(sysUser);
             }
         }
         return msg;
+    }
+
+    /**
+     * 注册成功绑定默认角色：RuoYi 注册建的用户不带任何角色，登录后无菜单权限，必须绑定
+     * 角色ID读取系统参数 knows.register.roleId，缺省/非法时回退 5（普通求职用户）
+     */
+    private void bindDefaultRole(SysUser sysUser)
+    {
+        try
+        {
+            Long roleId = 5L;
+            String cfg = configService.selectConfigByKey("knows.register.roleId");
+            if (StringUtils.isNotBlank(cfg))
+            {
+                roleId = Long.valueOf(cfg.trim());
+            }
+            userService.insertUserAuth(sysUser.getUserId(), new Long[] { roleId });
+        }
+        catch (Exception e)
+        {
+            log.error("注册成功但默认角色绑定失败, userId={}", sysUser.getUserId(), e);
+        }
     }
 
     /**

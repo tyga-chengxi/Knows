@@ -2,23 +2,61 @@ package com.ruoyi.knows.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.knows.common.KnowsTagPermissionChecker;
+import com.ruoyi.knows.common.OwnerAccess;
 import com.ruoyi.knows.domain.KnowsKnowledge;
 import com.ruoyi.knows.mapper.KnowsKnowledgeMapper;
 import com.ruoyi.knows.service.IKnowsKnowledgeService;
+import com.ruoyi.knows.service.rag.KnowledgeVectorIndexer;
 import com.ruoyi.knows.utils.DocumentParser;
 import com.ruoyi.knows.utils.TextChunker;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
 public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper, KnowsKnowledge> implements IKnowsKnowledgeService {
 
+    private final KnowsTagPermissionChecker tagPermissionChecker;
+    private final KnowledgeVectorIndexer vectorIndexer;
+    /** 编程式事务模板：多块上传统一事务，任一块失败整体回滚（依赖 DruidConfig @Primary 默认事务管理器） */
+    private final TransactionTemplate transactionTemplate;
+
+    public KnowsKnowledgeServiceImpl(KnowsTagPermissionChecker tagPermissionChecker,
+                                     KnowledgeVectorIndexer vectorIndexer,
+                                     PlatformTransactionManager transactionManager) {
+        this.tagPermissionChecker = tagPermissionChecker;
+        this.vectorIndexer = vectorIndexer;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
     @Override
     public List<KnowsKnowledge> selectKnowledgeList(KnowsKnowledge knowledge) {
+        return list(buildKnowledgeWrapper(knowledge));
+    }
+
+    @Override
+    public IPage<KnowsKnowledge> pageKnowledge(IPage<KnowsKnowledge> page, KnowsKnowledge knowledge) {
+        return page(page, buildKnowledgeWrapper(knowledge));
+    }
+
+    /** 知识库查询条件（行级过滤 + 标题/标签/状态），列表与分页共用 */
+    private LambdaQueryWrapper<KnowsKnowledge> buildKnowledgeWrapper(KnowsKnowledge knowledge) {
         LambdaQueryWrapper<KnowsKnowledge> wrapper = new LambdaQueryWrapper<>();
+        // 行级过滤：admin/知识管理员角色看全部；普通用户仅看「公开 + 本人」
+        if (!OwnerAccess.canManagePublic()) {
+            Long uid = OwnerAccess.currentUserId();
+            wrapper.and(w -> w.eq(KnowsKnowledge::getIsPublic, "1")
+                    .or(o -> o.eq(KnowsKnowledge::getUserId, uid)));
+        }
         if (knowledge != null) {
             if (StrUtil.isNotBlank(knowledge.getTitle())) {
                 wrapper.like(KnowsKnowledge::getTitle, knowledge.getTitle());
@@ -31,31 +69,94 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
             }
         }
         wrapper.orderByDesc(KnowsKnowledge::getCreateTime);
-        return list(wrapper);
+        return wrapper;
     }
 
     @Override
     public KnowsKnowledge selectKnowledgeById(Long id) {
-        return getById(id);
+        KnowsKnowledge knowledge = getById(id);
+        if (knowledge == null) {
+            return null;
+        }
+        // 读权限：admin/管理员放行；普通用户仅本人或公开可读
+        if (!OwnerAccess.canManagePublic()
+                && !"1".equals(knowledge.getIsPublic())
+                && !OwnerAccess.currentUserId().equals(knowledge.getUserId())) {
+            throw new ServiceException("无权访问该知识条目");
+        }
+        return knowledge;
     }
 
     @Override
     public int insertKnowledge(KnowsKnowledge knowledge) {
-        return baseMapper.insert(knowledge);
+        // 资源权限第3层：新增需具备全部标签的「2增」位
+        tagPermissionChecker.check(knowledge.getTags(), KnowsTagPermissionChecker.PERM_ADD);
+        // 归属强制：userId 服务端赋值（防请求体伪造归属），isPublic 默认私密
+        knowledge.setUserId(SecurityUtils.getUserId());
+        if (!"1".equals(knowledge.getIsPublic())) {
+            knowledge.setIsPublic("0");
+        }
+        int rows = baseMapper.insert(knowledge);
+        // 入库后同步建向量（MP 已回填 knowledgeId；索引器吞错，不影响 CRUD 结果）
+        if (rows > 0) {
+            vectorIndexer.index(knowledge);
+        }
+        return rows;
     }
 
     @Override
     public int updateKnowledge(KnowsKnowledge knowledge) {
-        return baseMapper.updateById(knowledge);
+        KnowsKnowledge existing = getById(knowledge.getKnowledgeId());
+        if (existing == null) {
+            throw new ServiceException("知识条目不存在");
+        }
+        // 资源权限第3层：修改需具备新标签与旧标签的「4改」位（防通过改标签绕过管控）
+        tagPermissionChecker.check(knowledge.getTags(), KnowsTagPermissionChecker.PERM_EDIT);
+        tagPermissionChecker.check(existing.getTags(), KnowsTagPermissionChecker.PERM_EDIT);
+        // 归属校验（本人 | 公共+管理员）
+        checkManageable(existing);
+        // 归属兜底：userId 不可改（服务端强制）；isPublic 请求为空保持 DB 现值
+        knowledge.setUserId(existing.getUserId());
+        if (knowledge.getIsPublic() == null) {
+            knowledge.setIsPublic(existing.getIsPublic());
+        }
+        int rows = baseMapper.updateById(knowledge);
+        // 内容/标题可能变更 → 以更新后的完整行重建向量（覆盖式幂等；索引器吞错，不影响 CRUD）
+        if (rows > 0) {
+            KnowsKnowledge latest = getById(knowledge.getKnowledgeId());
+            vectorIndexer.index(latest != null ? latest : knowledge);
+        }
+        return rows;
     }
 
     @Override
     public int deleteKnowledgeById(Long id) {
-        return baseMapper.deleteById(id);
+        KnowsKnowledge existing = getById(id);
+        if (existing == null) {
+            return 0;
+        }
+        // 资源权限第3层：删除需具备原标签的「8删」位
+        tagPermissionChecker.check(existing.getTags(), KnowsTagPermissionChecker.PERM_DELETE);
+        // 归属校验（本人 | 公共+管理员）
+        checkManageable(existing);
+        int rows = baseMapper.deleteById(id);
+        // 主表为逻辑删除（del_flag）；向量表物理删同步清理，避免脏向量残留
+        if (rows > 0) {
+            vectorIndexer.deleteByKnowledgeId(id);
+        }
+        return rows;
     }
 
     @Override
     public int updateKnowledgeStatus(KnowsKnowledge knowledge) {
+        KnowsKnowledge existing = getById(knowledge.getKnowledgeId());
+        if (existing == null) {
+            throw new ServiceException("知识条目不存在");
+        }
+        // 资源权限第3层：启用/停用视为修改，需具备原标签的「4改」位
+        tagPermissionChecker.check(existing.getTags(), KnowsTagPermissionChecker.PERM_EDIT);
+        // 归属校验（本人 | 公共+管理员）
+        checkManageable(existing);
         KnowsKnowledge updateObj = new KnowsKnowledge();
         updateObj.setKnowledgeId(knowledge.getKnowledgeId());
         updateObj.setStatus(knowledge.getStatus());
@@ -63,17 +164,29 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
     }
 
     @Override
-    public int upload(MultipartFile file, String tags, String sources) {
+    public int upload(MultipartFile file, String tags, String sources, String isPublic, Long careerId) {
+        // 资源权限第3层：上传需具备全部标签的「16上传」位
+        tagPermissionChecker.check(tags, KnowsTagPermissionChecker.PERM_UPLOAD);
+        // 归属强制：userId 服务端赋值（防伪造），isPublic 默认私密
+        Long uid = SecurityUtils.getUserId();
+        String pub = "1".equals(isPublic) ? "1" : "0";
+        String fileName = file.getOriginalFilename();
 
+        // ① 解析 + 分片在事务外执行（慢 IO）；文件格式异常直接抛用户可读错误，不落任何半成品
+        final List<String> chunks;
         try {
-            //解析文本
-            String text = DocumentParser.parse(file);
-            //文本分片
-            List<String> chunks = TextChunker.chunk(text);
+            chunks = TextChunker.chunk(DocumentParser.parse(file));
+        } catch (Exception e) {
+            throw new ServiceException("上传文件解析失败: " + e.getMessage());
+        }
+        if (chunks.isEmpty()) {
+            return 0;
+        }
 
-            //入库
-            String fileName = file.getOriginalFilename();
-            int count = 0;
+        // ② 全部分块一个事务内落库：任一块失败自动整体回滚（RuntimeException），不留半份文件。
+        //    MP insert 在同一连接内同步回填自增 knowledgeId，与提交时机无关，无需事务后重查。
+        List<KnowsKnowledge> inserted = transactionTemplate.execute(status -> {
+            List<KnowsKnowledge> saved = new ArrayList<>(chunks.size());
             for (int i = 0; i < chunks.size(); i++) {
                 KnowsKnowledge record = new KnowsKnowledge();
                 record.setTitle(chunks.size() > 1
@@ -83,15 +196,36 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
                 record.setTags(tags);
                 record.setSource(sources != null ? sources : fileName);
                 record.setStatus("0");
+                record.setUserId(uid);
+                record.setIsPublic(pub);
+                record.setCareerId(careerId);
 
                 baseMapper.insert(record);
-                count++;
-
+                saved.add(record);
             }
-            return count;
+            return saved;
+        });
 
-        } catch (Exception e) {
-            throw new RuntimeException("上传文本解析失败" + e);
+        // ③ 事务提交后再逐块建向量（向量失败吞错不影响入库；不回滚已入库文件）
+        for (KnowsKnowledge record : inserted) {
+            vectorIndexer.index(record);
         }
+        return inserted.size();
+    }
+
+    @Override
+    public int reindexVector() {
+        return vectorIndexer.reindexAllActive();
+    }
+
+    /** 归属校验（管理权）：本人知识本人可管；公共知识 admin/知识管理员角色可管 */
+    private void checkManageable(KnowsKnowledge knowledge) {
+        if (knowledge.getUserId() != null && knowledge.getUserId().equals(OwnerAccess.currentUserId())) {
+            return;
+        }
+        if ("1".equals(knowledge.getIsPublic()) && OwnerAccess.canManagePublic()) {
+            return;
+        }
+        throw new ServiceException("无权管理该知识条目");
     }
 }
