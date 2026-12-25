@@ -30,6 +30,7 @@ public class KnowsInterviewerController extends BaseController {
     }
 
     /** 用户端可选面试官（三步向导第二步：按职业过滤，可不传全量） */
+    @PreAuthorize("@ss.hasAnyPermi('knows:session:create,knows:resume:list,knows:knowledge:list,knows:interviewer:list,knows:prompt:list,knows:career:list')")
     @GetMapping("/available")
     public AjaxResult available(@RequestParam(required = false) Long careerId) {
         List<KnowsInterviewer> list = interviewerService.selectAvailableInterviewers(careerId);

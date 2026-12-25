@@ -9,6 +9,7 @@ import { checkFileBudgets } from '../check-file-budgets.mjs';
 import { checkDocLinks, REQUIRED_RULE_FILES } from '../check-doc-links.mjs';
 import { checkAgentsSize, AGENTS_MAX_BYTES } from '../check-agents-size.mjs';
 import { checkQuarantine } from '../check-quarantine.mjs';
+import { checkRbacConsistency } from '../check-rbac-consistency.mjs';
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knows-guards-'));
@@ -250,6 +251,125 @@ describe('5. check-quarantine 守卫正反例', () => {
       assert.ok(res.issues.some((i) => i.includes('未登记的 @Disabled')));
       assert.ok(res.issues.some((i) => i.includes('已过期')));
       assert.ok(res.issues.some((i) => i.includes('超过上限 5 处')));
+    });
+  });
+});
+
+describe('6. check-rbac-consistency 守卫正反例', () => {
+  it('正例：映射方法均有 @PreAuthorize 或带理由白名单、前后端权限串在 SQL 定义且组件文件存在', () => {
+    withTempDir((dir) => {
+      writeRel(
+        dir,
+        'ruoyi-backend/sql/knows_menu_demo.sql',
+        [
+          '-- 菜单初始化',
+          "insert into sys_menu(menu_name, parent_id, path, component, menu_type, perms) values('演示', 2000, 'demo', 'knows/demo/index', 'C', 'knows:demo:list');",
+          "insert into sys_menu(menu_name, parent_id, path, component, menu_type, perms) values('新增', 2001, '', null, 'F', 'knows:demo:add');",
+          "insert into sys_menu(menu_name, parent_id, path, component, menu_type, perms) values('对话', 2001, '', null, 'F', 'knows:chat:history');",
+        ].join('\n')
+      );
+      writeRel(
+        dir,
+        'ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/controller/KnowsDemoController.java',
+        [
+          'package com.ruoyi.knows.controller;',
+          '@RestController',
+          '@RequestMapping("/knows/demo")',
+          'public class KnowsDemoController {',
+          '  @PreAuthorize("@ss.hasAnyPermi(\'knows:demo:list,knows:demo:add\')")',
+          '  @GetMapping("/list")',
+          '  public Object list() { return null; }',
+          '',
+          '  @GetMapping("/health")',
+          '  public Object health() { return "ok"; }',
+          '}',
+        ].join('\n')
+      );
+      writeRel(
+        dir,
+        'vue/RuoYi-Vue3/src/views/knows/demo/index.vue',
+        '<template><el-button v-hasPermi="[\'knows:demo:add\']">新增</el-button></template>\n'
+      );
+      writeRel(
+        dir,
+        'vue/RuoYi-Vue3/src/router/index.js',
+        [
+          'export const dynamicRoutes = [',
+          "  { path: '/knows/chat', permissions: ['knows:chat:history'] }",
+          '];',
+        ].join('\n')
+      );
+
+      const res = checkRbacConsistency({
+        rootDir: dir,
+        whitelist: { 'KnowsDemoController#health': '公开健康检查端点，经安全评审豁免' },
+      });
+      assert.equal(res.ok, true, `预期通过，实际报错: ${res.issues.join('; ')}`);
+      assert.equal(res.controllerCount, 1);
+      assert.equal(res.mappingMethodCount, 2);
+      assert.equal(res.sqlPermCount, 3);
+      assert.equal(res.sqlComponentCount, 1);
+    });
+  });
+
+  it('反例：拦截缺 @PreAuthorize、无理由白名单、仅在 SQL 注释/role_menu 出现的未定义权限及缺失视图组件', () => {
+    withTempDir((dir) => {
+      writeRel(
+        dir,
+        'ruoyi-backend/sql/knows_menu_bad.sql',
+        [
+          "-- insert into sys_menu(perms) values('knows:ghost:backend');",
+          "/* insert into sys_menu(perms) values('knows:ghost:vue'); */",
+          "insert ignore into sys_role_menu(role_id, menu_id) select 4, menu_id from sys_menu where perms = 'knows:ghost:route';",
+          "insert into sys_menu(menu_name, parent_id, path, component, menu_type, perms) values('缺页', 2000, 'missing', 'knows/missing/index', 'C', 'knows:demo:list');",
+        ].join('\n')
+      );
+      writeRel(
+        dir,
+        'ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/controller/KnowsBadController.java',
+        [
+          'package com.ruoyi.knows.controller;',
+          '@RestController',
+          '@RequestMapping("/knows/bad")',
+          'public class KnowsBadController {',
+          '  @GetMapping("/open")',
+          '  public Object openEndpoint() { return null; }',
+          '',
+          '  @PreAuthorize("@ss.hasPermi(\'knows:ghost:backend\')")',
+          '  @PostMapping("/ghost")',
+          '  public Object ghostEndpoint() { return null; }',
+          '',
+          '  @GetMapping("/wl")',
+          '  public Object emptyReasonWl() { return null; }',
+          '}',
+        ].join('\n')
+      );
+      writeRel(
+        dir,
+        'vue/RuoYi-Vue3/src/views/knows/demo/index.vue',
+        '<template><el-button v-hasPermi="[\'knows:ghost:vue\']">幽灵按钮</el-button></template>\n'
+      );
+      writeRel(
+        dir,
+        'vue/RuoYi-Vue3/src/router/index.js',
+        [
+          'export const dynamicRoutes = [',
+          "  { path: '/knows/ghost', permissions: ['knows:ghost:route'] }",
+          '];',
+        ].join('\n')
+      );
+
+      const res = checkRbacConsistency({
+        rootDir: dir,
+        whitelist: { 'KnowsBadController#emptyReasonWl': '   ' },
+      });
+      assert.equal(res.ok, false);
+      assert.ok(res.issues.some((i) => i.includes('openEndpoint') && i.includes('缺少 @PreAuthorize')));
+      assert.ok(res.issues.some((i) => i.includes('emptyReasonWl') && i.includes('缺少')));
+      assert.ok(res.issues.some((i) => i.includes('knows:ghost:backend') && i.includes('未在')));
+      assert.ok(res.issues.some((i) => i.includes('knows:ghost:vue') && i.includes('未在')));
+      assert.ok(res.issues.some((i) => i.includes('knows:ghost:route') && i.includes('未在')));
+      assert.ok(res.issues.some((i) => i.includes('knows/missing/index') && i.includes('视图文件不存在')));
     });
   });
 });

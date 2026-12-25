@@ -28,6 +28,7 @@ public class KnowsCareerControlller extends BaseController {
     }
 
     /** 用户端可选职业（仅启用 + 公共或本人） */
+    @PreAuthorize("@ss.hasAnyPermi('knows:session:create,knows:resume:list,knows:knowledge:list,knows:interviewer:list,knows:prompt:list,knows:career:list')")
     @GetMapping("/available")
     public AjaxResult available() {
         return success(knowsCareerService.selectAvailableCareers());

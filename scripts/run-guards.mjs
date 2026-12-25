@@ -5,6 +5,7 @@ import { checkFileBudgets } from './check-file-budgets.mjs';
 import { checkDocLinks, MAX_PENDING_OBSERVATIONS } from './check-doc-links.mjs';
 import { checkAgentsSize } from './check-agents-size.mjs';
 import { checkQuarantine, MAX_QUARANTINE_COUNT } from './check-quarantine.mjs';
+import { checkRbacConsistency } from './check-rbac-consistency.mjs';
 
 export function runAllGuards({ rootDir = process.cwd() } = {}) {
   const totalStart = performance.now();
@@ -34,6 +35,12 @@ export function runAllGuards({ rootDir = process.cwd() } = {}) {
       run: () => checkQuarantine({ rootDir }),
       summary: (r) => `测试文件 ${r.scannedFiles} 个，隔离条目 ${r.quarantineCount}/${MAX_QUARANTINE_COUNT} 处`,
     },
+    {
+      name: 'check-rbac-consistency',
+      run: () => checkRbacConsistency({ rootDir }),
+      summary: (r) =>
+        `控制器 ${r.controllerCount} 个 / 映射方法 ${r.mappingMethodCount} 个，SQL 权限 ${r.sqlPermCount} 项，组件 ${r.sqlComponentCount} 个`,
+    },
   ];
 
   const results = [];
@@ -50,7 +57,7 @@ export function runAllGuards({ rootDir = process.cwd() } = {}) {
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
   const { ok, totalDurationMs, results } = runAllGuards();
-  console.log('=== Knows 轻量静态守卫（5 项）===');
+  console.log(`=== Knows 轻量静态守卫（${results.length} 项）===`);
   for (const r of results) {
     const tag = r.ok ? 'PASS' : 'FAIL';
     console.log(`[${tag}] ${r.name} (${r.durationMs}ms) - ${r.summary}`);
