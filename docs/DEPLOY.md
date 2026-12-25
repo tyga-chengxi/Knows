@@ -80,6 +80,7 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑤ | `sql/knows_agent_upgrade_20260914.sql` | **Agent 能力升级**：聊天记录补 5 个指标列（intent/intent_ms/retrieve_ms/rerank_ms/retrieval_hit）、会话表补 `memory_snippet`、`knows_user_memory` 长期记忆表、`knows_rag_eval_case` 评测集（42 条种子）+ `knows_rag_eval_report` 报表、检索评测按钮权限 | 幂等；评测集种子按 `query_text` 守卫，重复执行不增行 |
 | ⑥ | `sql/knows_notify_20260914.sql` | **消息通知**：`knows_notify_setting` 开关表、`knows_weekly_report` 周报表、`knows_notify_log` 发送日志表、投递表补 `last_remind_at` + `next_date` 索引、我的周报菜单 + 通知权限点 + role3/5 授权 | 幂等 |
 | ⑦ | `sql/knows_rbac_visitor_20261225.sql` | **只读访客（role 4）最小只读授权**：向 `role_id=4` 授予 Knows 目录(2000) + `knows:knowledge:list`/`query` + `knows:session:list`（共 4 条 `sys_role_menu`，严格不含写操作与 AI 计费入口） | 幂等（`insert ignore`），**待人工验证**；执行后 role 4 需重新登录生效 |
+| ⑧ | `sql/knows_stage5_quota_guard_20261225.sql` | **阶段 5 配额护栏**：仅向 `role_id=5` 补 `api_type=2`（简历智能分析）配额，`daily_limit=20`、`monthly_limit=300`；不改动既有 api_type 0/1 与其他角色配额 | 幂等（`insert ignore`），前置 ①；**待人工验证**；配额配置缓存 60 秒，需立即生效请重启后端 |
 
 ### 2.0 新增配置项（application.yml）
 
@@ -115,6 +116,7 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑤ `knows_agent_upgrade_20260914.sql` | ① | 指标 5 列 + 长期记忆/评测 3 表 + 评测集 42 条 |
 | ⑥ `knows_notify_20260914.sql` | **④（必须）** | 通知 3 表 + 给 `knows_job_application` 加 `last_remind_at`。④ 未跑时该段会打印「[跳过]…」提示而不是报错 |
 | ⑦ `knows_rbac_visitor_20261225.sql` | ① | 为只读访客（role 4）补齐 4 条最小只读 `sys_role_menu` 授权（**待人工验证**）；不改动 role 1/3/5 既有授权 |
+| ⑧ `knows_stage5_quota_guard_20261225.sql` | ① | 为 role 5 补 `api_type=2` 简历分析配额日 20/月 300（**待人工验证**）；`insert ignore` 幂等，不改动既有行；配额缓存 60 秒，需立即生效可重启后端 |
 
 > ⚠️ **最常见的失败**：先跑了 ⑥ 而没跑 ④ → `execute st` 报 `Table 'knows.knows_job_application' doesn't exist`。
 > 为什么前两句 `set`/`prepare` 显示成功？因为它们只构造、编译语句，**不碰表**；而且我原来的守卫只检查「列是否存在」——
@@ -126,7 +128,7 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 
 1. **第 1 段**纯查 `information_schema`（任何状态下都能跑完）→ 直接回答"缺哪些表、哪些列"；
 2. **第 2 段**查菜单与字典（**这一段报 `Table doesn't exist` 就说明 ① 没跑**）；
-3. **第 3 段**查数据行数与授权（需要业务表已存在），末尾额外提示两处**脚本不含种子、需人工配**的数据：标签授权（`knows_permission_resource`）与简历分析配额（`api_type=2`）。
+3. **第 3 段**查数据行数与授权（需要业务表已存在），末尾额外提示两处数据：标签授权（`knows_permission_resource`）与简历分析配额（`api_type=2`，现由 ⑧ 号脚本为 role 5 补齐，其余角色按需人工配置）。
 
 ### 2.0.4 服务端版本与客户端字符集（实测踩过的两个坑）
 
@@ -281,7 +283,7 @@ cd vue/RuoYi-Vue3 && pnpm install && pnpm dev            # http://localhost:1024
 | 上传简历报「未能从该 PDF 中提取到文字」 | 扫描件/图片型 PDF，无可复制文本 | 改用 DOCX 或可复制文字的 PDF（本功能不含 OCR） |
 | 简历下载/删除报「简历原文件不存在」 | `knows.resume.storePath` 迁移后旧文件未随迁 | 迁移时同步拷贝该目录；或对旧简历重新上传 |
 | 登录后无「简历分析/投递日志」菜单 | ⑤ 未执行或未重新登录 | 执行 `knows_resume_application_20260914.sql`，检查 `sys_role_menu` 中 role3/5 授权，然后重新登录 |
-| 简历分析报 403「今日简历分析次数已达上限」 | `knows_api_quota` 配了 api_type=2 的每日上限 | 提高该角色上限或置 0（不限） |
+| 简历分析报 403「今日简历分析次数已达上限」/「本月简历分析次数已达上限，请下月再试」 | `knows_api_quota` 配了 api_type=2 的日限/月限（某维为 0 表示该维不限） | 提高该角色对应维度的上限或置 0（不限）；配额缓存 60 秒，需立即生效可重启后端 |
 | 邮件发不出，日志 `error_msg` 为 `535 Authentication failed` | `MAIL_PASSWORD` 填的是邮箱登录密码而非 **SMTP 授权码** | 到邮箱网页端开通 SMTP 并生成授权码；QQ 邮箱还需确认端口 587 + STARTTLS 未被禁用 |
 | 邮件发不出，状态一直是「通道未配置」 | `MAIL_USERNAME` 未注入（环境变量没生效） | 检查启动环境变量；注意未配置**不会**导致启动失败，是刻意设计（邮件是旁路能力） |
 | 开了提醒但收不到邮件 | ① 没有满足触发条件（无到期且未超停滞阈值）② 今日已发过（每用户每日一封）③ 该投递 2 天内已提醒过 | 看 `knows_notify_log` 的状态与 `biz_key`；确认投递的 `next_date` 已到期或其 `update_time` 早于 `idle_days_threshold` |
