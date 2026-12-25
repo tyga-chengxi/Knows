@@ -1,3 +1,4 @@
+import { ensureDownloadBlob } from '@/utils/blob'
 import request from '@/utils/request'
 import { saveAs } from 'file-saver'
 
@@ -49,7 +50,8 @@ export function exportSessionWord(sessionId, filename) {
     method: 'get',
     responseType: 'blob',
     timeout: 60000
-  }).then((data) => {
-    saveAs(new Blob([data]), filename)
+  }).then(async (data) => {
+    const blob = await ensureDownloadBlob(data)
+    saveAs(blob instanceof Blob ? blob : new Blob([blob]), filename)
   })
 }

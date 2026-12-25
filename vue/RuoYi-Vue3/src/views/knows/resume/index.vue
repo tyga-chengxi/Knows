@@ -248,7 +248,7 @@
 </template>
 
 <script setup name="KnowsResume">
-import { marked } from 'marked'
+import { renderSafeMarkdown } from '@/utils/sanitize'
 import { Loading } from '@element-plus/icons-vue'
 import {
   listResume, getResume, uploadResume, reanalyzeResume, getResumeAnalysis,
@@ -287,19 +287,16 @@ const detailLoading = ref(false)
 const detail = ref({})
 const retrying = ref(false)
 let pollTimer = null
-
 const queryParams = ref({
   pageNum: 1,
   pageSize: 10,
   resumeName: undefined,
   analysisStatus: undefined
 })
-
 /** 职业下拉（目标方向） */
 const careerOptions = ref([])
-
 const renderedReport = computed(() => detail.value.report
-  ? marked(detail.value.report, { breaks: true, gfm: true })
+  ? renderSafeMarkdown(detail.value.report)
   : '')
 
 const latestError = computed(() => detail.value.analysisError || '')

@@ -138,7 +138,7 @@
 </template>
 
 <script setup name="KnowsReport">
-import { marked } from 'marked'
+import { renderSafeMarkdown } from '@/utils/sanitize'
 import { Loading } from '@element-plus/icons-vue'
 import { listWeeklyReports, getWeeklyReport, regenerateWeeklyReport } from '@/api/knows/report'
 import { listNotifyLogs } from '@/api/knows/notify'
@@ -158,7 +158,7 @@ const detailLoading = ref(false)
 const current = ref({})
 
 const renderedReport = computed(() => current.value.report
-  ? marked(current.value.report, { breaks: true, gfm: true })
+  ? renderSafeMarkdown(current.value.report)
   : '')
 
 /** 统计快照展开为 key-value 列表（statJson 由后端落库） */

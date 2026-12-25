@@ -60,7 +60,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, MoreFilled, ChatDotRound } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
@@ -88,6 +88,7 @@ const streamContent = ref('')
 const ended = ref(false)
 const messagesRef = ref(null)
 const inputRef = ref(null)
+let activeController = null
 
 /** 加载会话历史 */
 async function loadHistory() {
@@ -100,6 +101,10 @@ async function loadHistory() {
       roleName.value = res.data.interviewerName || roleName.value
       difficultyLevel.value = res.data.difficultyLevel
       pressureMode.value = res.data.pressureMode
+      // 会话状态 0进行中 / 1已结束 / 2已归档：非进行中视为 ended，阻止继续发送
+      if (res.data.status !== undefined && res.data.status !== null) {
+        ended.value = Number(res.data.status) !== 0
+      }
     }
   } catch (e) {
     // 新会话没有历史，忽略
@@ -116,71 +121,106 @@ async function handleSend(content) {
   }
 
   // 添加用户消息到列表（intent 待后端 intent 事件回填）
-  messages.value.push({
+  const optimisticMessage = {
     sender: 'u',
     content: content,
     intent: '',
     createdAt: new Date().toISOString()
-  })
+  }
+  messages.value.push(optimisticMessage)
+  const optimisticRef = messages.value[messages.value.length - 1]
   scrollToBottom()
 
   // 开始流式请求
   streaming.value = true
   streamContent.value = ''
+  let rolledBack = false
+  const rollbackOptimistic = () => {
+    if (rolledBack) return
+    rolledBack = true
+    const idx = messages.value.indexOf(optimisticRef)
+    if (idx !== -1) {
+      messages.value.splice(idx, 1)
+    }
+    streamContent.value = ''
+  }
 
-  await requestStream({
-    sessionId: sessionId.value,
-    content: content,
-    onStart: () => {
-      streaming.value = true
-      scrollToBottom()
-    },
-    onIntent: (payload) => {
-      // 意图结果先于正文到达：直接标在刚才那条用户消息上，用户立即看到"已跳过/重新提问"等反馈
-      const intent = payload.intent || ''
-      const last = messages.value[messages.value.length - 1]
-      if (last && last.sender === 'u') {
-        last.intent = intent
-      }
-      scrollToBottom()
-    },
-    onToken: (token) => {
-      streamContent.value += token
-      scrollToBottom()
-    },
-    onEnd: (result) => {
-      // 结束意图：后端已直接结束会话（未生成正文），引导去复盘
-      if (result && result.ended) {
+  const controller = new AbortController()
+  activeController = controller
+
+  try {
+    await requestStream({
+      sessionId: sessionId.value,
+      content: content,
+      signal: controller.signal,
+      onStart: () => {
+        streaming.value = true
+        scrollToBottom()
+      },
+      onIntent: (payload) => {
+        // 意图结果先于正文到达：直接标在刚才那条用户消息上，用户立即看到"已跳过/重新提问"等反馈
+        if (optimisticRef) {
+          optimisticRef.intent = payload.intent || ''
+        }
+        scrollToBottom()
+      },
+      onToken: (token) => {
+        streamContent.value += token
+        scrollToBottom()
+      },
+      onEnd: (result) => {
+        // 结束意图：后端已直接结束会话（未生成正文），引导去复盘
+        if (result && result.ended) {
+          streamContent.value = ''
+          streaming.value = false
+          ended.value = true
+          scrollToBottom()
+          ElMessageBox.confirm(
+            result.message || '面试已结束，正在生成复盘总结',
+            '面试已结束',
+            { confirmButtonText: '查看复盘', cancelButtonText: '留在本页', type: 'success' }
+          ).then(() => {
+            router.push({ path: '/knows/review' })
+          }).catch(() => {})
+          return
+        }
+        // 流结束，把流内容转为正式消息；空回复不入列表
+        if (streamContent.value.trim()) {
+          messages.value.push({
+            sender: 'a',
+            content: streamContent.value,
+            questionScore: result?.questionScore || null,
+            suggestion: result?.suggestion || '',
+            createdAt: new Date().toISOString()
+          })
+        }
         streamContent.value = ''
         streaming.value = false
-        ended.value = true
         scrollToBottom()
-        ElMessageBox.confirm(
-          result.message || '面试已结束，正在生成复盘总结',
-          '面试已结束',
-          { confirmButtonText: '查看复盘', cancelButtonText: '留在本页', type: 'success' }
-        ).then(() => {
-          router.push({ path: '/knows/review' })
-        }).catch(() => {})
-        return
+      },
+      onError: (error) => {
+        // 失败/取消：回滚乐观用户消息，恢复输入
+        rollbackOptimistic()
+        streaming.value = false
+        if (error?.name !== 'AbortError') {
+          ElMessage.error('AI响应异常: ' + (error?.userMessage || error?.message || '未知错误'))
+        }
+      },
+      onSettled: () => {
+        streaming.value = false
       }
-      // 流结束，把流内容转为正式消息
-      messages.value.push({
-        sender: 'a',
-        content: streamContent.value,
-        questionScore: result.questionScore || null,
-        suggestion: result.suggestion || '',
-        createdAt: new Date().toISOString()
-      })
-      streamContent.value = ''
-      streaming.value = false
-      scrollToBottom()
-    },
-    onError: (error) => {
+    })
+  } catch (error) {
+    rollbackOptimistic()
+    if (error?.name !== 'AbortError') {
       ElMessage.error('AI响应异常: ' + (error?.userMessage || error?.message || '未知错误'))
-      streaming.value = false
     }
-  })
+  } finally {
+    if (activeController === controller) {
+      activeController = null
+    }
+    streaming.value = false
+  }
 }
 
 /** 加载后台可配置的保留轮数（knows.context.keepRounds，失败回退5） */
@@ -250,6 +290,14 @@ onMounted(() => {
   }
   loadKeepRoundsConfig()
   nextTick(() => inputRef.value?.focus())
+})
+
+// 离页取消在途 SSE 请求，避免后台继续流式输出与监听泄漏
+onBeforeUnmount(() => {
+  if (activeController) {
+    activeController.abort()
+    activeController = null
+  }
 })
 </script>
 

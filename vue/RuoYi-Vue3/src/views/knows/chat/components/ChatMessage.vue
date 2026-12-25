@@ -35,7 +35,7 @@
 
 <script setup>
 import { ref, computed, onUnmounted } from 'vue'
-import { marked } from 'marked'
+import { renderSafeMarkdown } from '@/utils/sanitize'
 import { parseTime } from '@/utils/ruoyi'
 import { ElMessage } from 'element-plus'
 
@@ -75,7 +75,7 @@ const avatarStyle = computed(() => ({
 
 const renderedContent = computed(() => {
   if (!props.content) return ''
-  return marked(props.content, { breaks: true, gfm: true })
+  return renderSafeMarkdown(props.content)
 })
 
 const scoreType = computed(() => {

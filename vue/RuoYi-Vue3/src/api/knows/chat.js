@@ -18,11 +18,11 @@ export function getChatHistory(sessionId) {
   })
 }
 
-/** SSE 流式发送消息（返回 fetch Response，由调用方处理流） */
-export function sendChatMessage(sessionId, content) {
+/** SSE 流式发送消息（返回 fetch Response，由调用方处理流）；signal 可选用于取消在途请求 */
+export function sendChatMessage(sessionId, content, signal) {
   // base 前缀必须走 VITE_APP_BASE_API（dev=/dev-api，prod=/prod-api），禁止硬编码
   const baseURL = import.meta.env.VITE_APP_BASE_API
-  return fetch(baseURL + '/knows/chat/send', {
+  const options = {
     method: 'post',
     headers: {
       'Content-Type': 'application/json',
@@ -30,7 +30,9 @@ export function sendChatMessage(sessionId, content) {
       'Authorization': 'Bearer ' + getToken()
     },
     body: JSON.stringify({ sessionId, content })
-  })
+  }
+  if (signal) options.signal = signal
+  return fetch(baseURL + '/knows/chat/send', options)
 }
 
 /** 清空上下文 */
