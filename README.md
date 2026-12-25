@@ -77,9 +77,12 @@ export TOKEN_SECRET=<随机32位字符串>
 2. **`ruoyi-backend/sql/knows_202609_vector.sql`** — 知识向量表（独立增量）
 3. **`ruoyi-backend/sql/knows_fix_20260825_snapshot_columns.sql`** — 会话表快照列补齐 + `role_id` 可空
 4. **`ruoyi-backend/sql/knows_resume_application_20260914.sql`** — 简历智能分析 + 秋招投递日志：4 张新表、会话表补 `resume_id`/`resume_summary`、3 组字典、2 菜单 + 11 按钮权限 + role3/5 授权
+5. **`ruoyi-backend/sql/knows_agent_upgrade_20260914.sql`** — Agent 能力升级：指标列、长期记忆表、RAG 评测集/报表及评测按钮权限
+6. **`ruoyi-backend/sql/knows_notify_20260914.sql`** — 消息通知与周报：通知开关/周报/发送日志表、「我的周报」菜单与通知权限点 + role3/5 授权（依赖 4）
+7. **`ruoyi-backend/sql/knows_rbac_visitor_20261225.sql`** — 只读访客（role 4）最小只读授权增量：仅授予 Knows 目录(2000) + 知识库只读(`list`/`query`) + 会话复盘只读(`list`)，不授予写操作与计费入口（幂等，**待人工验证**）
 
 > 增量脚本均幂等（建表 `if not exists`、补列判存在、字典/菜单按业务键守卫、授权 `insert ignore`）。执行后需**重新登录**才会有新菜单。
-> 角色说明：`role 1` admin（全通）· `role 3` 知识库运营管理员（全部菜单）· `role 4` 只读访客 · `role 5` 普通求职用户（开始面试 + 会话复盘 + 简历分析 + 投递日志，受配额限制 100 次/天）。
+> 角色说明：`role 1` admin（全通）· `role 3` 知识库运营管理员（全部菜单）· `role 4` 只读访客（知识库浏览 + 会话复盘只读，由 7 号脚本授权）· `role 5` 普通求职用户（开始面试 + 会话复盘 + 简历分析 + 投递日志 + 我的周报，受配额限制 100 次/天）。
 
 ---
 

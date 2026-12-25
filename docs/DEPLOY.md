@@ -71,6 +71,7 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ④ | `sql/knows_resume_application_20260914.sql` | **简历智能分析 + 秋招投递日志**：4 张新表、会话表补 `resume_id`/`resume_summary`、3 组字典、2 个菜单 + 11 个按钮权限 + role3/5 授权 | 幂等；`set/prepare/execute` 需在同一会话内连续执行；执行后需**重新登录**才有新菜单 |
 | ⑤ | `sql/knows_agent_upgrade_20260914.sql` | **Agent 能力升级**：聊天记录补 5 个指标列（intent/intent_ms/retrieve_ms/rerank_ms/retrieval_hit）、会话表补 `memory_snippet`、`knows_user_memory` 长期记忆表、`knows_rag_eval_case` 评测集（42 条种子）+ `knows_rag_eval_report` 报表、检索评测按钮权限 | 幂等；评测集种子按 `query_text` 守卫，重复执行不增行 |
 | ⑥ | `sql/knows_notify_20260914.sql` | **消息通知**：`knows_notify_setting` 开关表、`knows_weekly_report` 周报表、`knows_notify_log` 发送日志表、投递表补 `last_remind_at` + `next_date` 索引、我的周报菜单 + 通知权限点 + role3/5 授权 | 幂等 |
+| ⑦ | `sql/knows_rbac_visitor_20261225.sql` | **只读访客（role 4）最小只读授权**：向 `role_id=4` 授予 Knows 目录(2000) + `knows:knowledge:list`/`query` + `knows:session:list`（共 4 条 `sys_role_menu`，严格不含写操作与 AI 计费入口） | 幂等（`insert ignore`），**待人工验证**；执行后 role 4 需重新登录生效 |
 
 ### 2.0 新增配置项（application.yml）
 
@@ -105,6 +106,7 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ④ `knows_resume_application_20260914.sql` | ① | 建简历/投递 4 张表 + 3 组字典 + 2 菜单。**⑤⑥ 都依赖它建的表** |
 | ⑤ `knows_agent_upgrade_20260914.sql` | ① | 指标 5 列 + 长期记忆/评测 3 表 + 评测集 42 条 |
 | ⑥ `knows_notify_20260914.sql` | **④（必须）** | 通知 3 表 + 给 `knows_job_application` 加 `last_remind_at`。④ 未跑时该段会打印「[跳过]…」提示而不是报错 |
+| ⑦ `knows_rbac_visitor_20261225.sql` | ① | 为只读访客（role 4）补齐 4 条最小只读 `sys_role_menu` 授权（**待人工验证**）；不改动 role 1/3/5 既有授权 |
 
 > ⚠️ **最常见的失败**：先跑了 ⑥ 而没跑 ④ → `execute st` 报 `Table 'knows.knows_job_application' doesn't exist`。
 > 为什么前两句 `set`/`prepare` 显示成功？因为它们只构造、编译语句，**不碰表**；而且我原来的守卫只检查「列是否存在」——
@@ -197,6 +199,11 @@ SELECT column_name FROM information_schema.columns WHERE table_schema=DATABASE()
   AND table_name='knows_job_application' AND column_name='last_remind_at';                                      -- 1
 SELECT index_name FROM information_schema.statistics WHERE table_schema=DATABASE()
   AND table_name='knows_job_application' AND index_name='idx_kja_next_date';                                    -- 1
+
+-- ⑦ 后（只读访客 role 4 授权，待人工验证）：预期精确 4 行（2000 + knowledge:list/query + session:list）
+SELECT rm.role_id, m.menu_id, m.menu_name, m.perms FROM sys_role_menu rm
+  JOIN sys_menu m ON m.menu_id=rm.menu_id
+  WHERE rm.role_id=4 AND (m.menu_id=2000 OR m.parent_id=2000 OR m.parent_id IN (SELECT menu_id FROM sys_menu WHERE parent_id=2000));
 ```
 
 ---
@@ -219,7 +226,7 @@ cd vue/RuoYi-Vue3 && pnpm install && pnpm dev            # http://localhost:1024
 
 | # | 问题 | 现状 | 建议 |
 |---|---|---|---|
-| D1 | 首页「题库练习」按钮 → `/knows/knowledge`，role5 无该权限会 403 | 按钮对所有角色显示 | 按 `v-hasPermi=['knows:knowledge:list']` 显隐，或 role5 改为公开知识浏览入口 |
+| D1 | 首页「开始模拟面试 / 题库练习」按钮权限收敛 | 已在阶段 3 按 `v-hasPermi`（`knows:session:create` / `knows:knowledge:list`）显隐，无权角色不再误跳 404 | 已落地，待浏览器实屏回归 |
 | D2 | `knows_role` 表数据保留（会话复盘 fallback 用），不再新增 | 保留 4 条已迁移数据 | 维持现状；若确认无历史会话，可后续清空 |
 | D3 | RAG 压测升级路径 | 关键词召回 | 仅当 P95>500ms 或命中率<80% 时升级向量检索（`docs/rag_pressure_test.md`） |
 | D4 | `TOKEN_SECRET` 生产值 | 已移除弱默认值，只从环境变量读取 | 启动前设置随机 32 位以上字符串（见 §1.2） |
