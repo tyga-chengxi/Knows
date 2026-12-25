@@ -107,6 +107,7 @@ import { listAvailableCareers } from '@/api/knows/career'
 import { listAvailableInterviewers } from '@/api/knows/interviewer'
 import { createSession } from '@/api/knows/session'
 import { listResume } from '@/api/knows/resume'
+import auth from '@/plugins/auth'
 
 const { proxy } = getCurrentInstance()
 const router = useRouter()
@@ -174,6 +175,7 @@ function loadInterviewers() {
 
 /** 加载可选简历（仅已分析完成的，未完成的无法注入面试） */
 function loadResumes() {
+  if (!auth.hasPermi('knows:resume:list')) return
   listResume({ pageNum: 1, pageSize: 100, analysisStatus: '1' }).then(res => {
     resumeOptions.value = res.rows || []
     // 从「简历分析」页跳转带入的预选（?resumeId=x）

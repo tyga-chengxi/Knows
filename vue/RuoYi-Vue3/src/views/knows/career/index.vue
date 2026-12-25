@@ -53,6 +53,7 @@
             v-model="scope.row.status"
             active-value="0"
             inactive-value="1"
+            :disabled="!canEdit"
             @change="handleStatusChange(scope.row)"
           />
         </template>
@@ -123,9 +124,11 @@
 
 <script setup name="KnowsCareer">
 import { listCareer, getCareer, addCareer, updateCareer, delCareer, changeCareerStatus } from "@/api/knows/career"
+import auth from "@/plugins/auth"
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = useDict("sys_normal_disable")
+const canEdit = computed(() => auth.hasPermi("knows:career:edit"))
 
 const careerList = ref([])
 const open = ref(false)

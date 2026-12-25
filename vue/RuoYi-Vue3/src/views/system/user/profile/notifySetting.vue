@@ -49,8 +49,8 @@
       </el-form-item>
 
       <el-form-item>
-        <el-button type="primary" :loading="saving" @click="submit">保 存</el-button>
-        <el-button plain :loading="testing" @click="handleTest">发送测试邮件</el-button>
+        <el-button v-hasPermi="['knows:notify:edit']" type="primary" :loading="saving" @click="submit">保 存</el-button>
+        <el-button v-hasPermi="['knows:notify:edit']" plain :loading="testing" @click="handleTest">发送测试邮件</el-button>
       </el-form-item>
     </el-form>
 
@@ -85,8 +85,10 @@
 
 <script setup name="NotifySetting">
 import { getNotifySetting, saveNotifySetting, sendTestMail, listMemories } from '@/api/knows/notify'
+import auth from '@/plugins/auth'
 
 const { proxy } = getCurrentInstance()
+const canQueryNotify = () => auth.hasPermi('knows:notify:query')
 
 const loading = ref(false)
 const saving = ref(false)
@@ -107,6 +109,7 @@ const form = ref({
 const reminderOn = computed(() => form.value.reminderEnabled === '1')
 
 async function loadSetting() {
+  if (!canQueryNotify()) return
   loading.value = true
   try {
     const res = await getNotifySetting()
@@ -124,6 +127,7 @@ async function loadSetting() {
 }
 
 async function loadMemories() {
+  if (!canQueryNotify()) return
   memoryLoading.value = true
   try {
     const res = await listMemories(50)

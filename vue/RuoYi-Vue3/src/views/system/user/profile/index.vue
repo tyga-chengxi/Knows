@@ -56,7 +56,7 @@
                      <resetPwd />
                   </el-tab-pane>
                   <!-- Knows：消息通知（周报复盘 / 投递跟进提醒开关 + 长期记忆查看） -->
-                  <el-tab-pane label="消息通知" name="notify">
+                  <el-tab-pane v-if="canViewNotify" label="消息通知" name="notify">
                      <notifySetting v-if="selectedTab === 'notify'" />
                   </el-tab-pane>
                </el-tabs>
@@ -71,9 +71,11 @@ import userAvatar from "./userAvatar"
 import userInfo from "./userInfo"
 import resetPwd from "./resetPwd"
 import notifySetting from "./notifySetting"
+import auth from "@/plugins/auth"
 import { getUserProfile } from "@/api/system/user"
 
 const route = useRoute()
+const canViewNotify = computed(() => auth.hasPermi("knows:notify:query"))
 const selectedTab = ref("userinfo")
 const state = reactive({
   user: {},
@@ -90,9 +92,9 @@ function getUser() {
 }
 
 onMounted(() => {
-  const activeTab = route.params && route.params.activeTab
-  if (activeTab) {
-    selectedTab.value = activeTab
+  const activeTab = (route.params && route.params.activeTab) || (route.query && route.query.activeTab)
+  if (activeTab && (activeTab !== "notify" || canViewNotify.value)) {
+    selectedTab.value = String(activeTab)
   }
   getUser()
 })

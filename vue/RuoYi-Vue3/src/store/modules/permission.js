@@ -7,6 +7,7 @@ import InnerLink from '@/layout/components/InnerLink'
 
 // 匹配views里面所有的.vue文件
 const modules = import.meta.glob('./../../views/**/*.vue')
+const registeredRouteRemovers = []
 
 const usePermissionStore = defineStore(
   'permission',
@@ -32,23 +33,47 @@ const usePermissionStore = defineStore(
       setSidebarRouters(routes) {
         this.sidebarRouters = routes
       },
+      registerRoute(route) {
+        const remove = router.addRoute(route)
+        if (typeof remove === 'function') {
+          registeredRouteRemovers.push(remove)
+        }
+      },
+      resetRoutes() {
+        while (registeredRouteRemovers.length > 0) {
+          const remove = registeredRouteRemovers.pop()
+          try {
+            remove()
+          } catch {
+            // 路由已被移除时静默跳过
+          }
+        }
+        this.routes = []
+        this.addRoutes = []
+        this.defaultRoutes = []
+        this.topbarRouters = []
+        this.sidebarRouters = []
+      },
       generateRoutes(roles) {
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
           // 向后端请求路由数据
           getRouters().then(res => {
-            const sdata = JSON.parse(JSON.stringify(res.data))
-            const rdata = JSON.parse(JSON.stringify(res.data))
-            const defaultData = JSON.parse(JSON.stringify(res.data))
+            const sdata = JSON.parse(JSON.stringify(res.data || []))
+            const rdata = JSON.parse(JSON.stringify(res.data || []))
+            const defaultData = JSON.parse(JSON.stringify(res.data || []))
             const sidebarRoutes = filterAsyncRouter(sdata)
             const rewriteRoutes = filterAsyncRouter(rdata, false, true)
             const defaultRoutes = filterAsyncRouter(defaultData)
             const asyncRoutes = filterDynamicRoutes(dynamicRoutes)
-            asyncRoutes.forEach(route => { router.addRoute(route) })
+            this.resetRoutes()
+            asyncRoutes.forEach(route => { this.registerRoute(route) })
             this.setRoutes(rewriteRoutes)
             this.setSidebarRouters(constantRoutes.concat(sidebarRoutes))
             this.setDefaultRoutes(sidebarRoutes)
             this.setTopbarRoutes(defaultRoutes)
             resolve(rewriteRoutes)
+          }).catch(error => {
+            reject(error)
           })
         })
       }

@@ -341,6 +341,7 @@ import {
 } from '@/api/knows/application'
 import { listResume } from '@/api/knows/resume'
 import { getNotifySetting } from '@/api/knows/notify'
+import auth from '@/plugins/auth'
 import { useRouter } from 'vue-router'
 
 const { proxy } = getCurrentInstance()
@@ -467,6 +468,7 @@ function loadStats() {
 }
 
 function loadResumeOptions() {
+  if (!auth.hasPermi('knows:resume:list')) return
   listResume({ pageNum: 1, pageSize: 100, analysisStatus: '1' }).then(res => {
     resumeOptions.value = res.rows || []
   }).catch(() => {})
@@ -474,6 +476,7 @@ function loadResumeOptions() {
 
 /** 读取投递提醒开关状态，用于页面顶部提示 */
 function loadNotifyStatus() {
+  if (!auth.hasPermi('knows:notify:query')) return
   getNotifySetting().then(res => {
     const data = res.data || {}
     const setting = data.setting || {}
@@ -490,15 +493,13 @@ function loadNotifyStatus() {
 }
 
 function goNotifySetting() {
-  router.push({ path: '/user/profile', query: { activeTab: 'notify' } })
+  router.push({ name: 'Profile', params: { activeTab: 'notify' } })
 }
-
 function handleQuery() {
   queryParams.value.pageNum = 1
   getList()
   loadStats()
 }
-
 function resetQuery() {
   dateRange.value = []
   proxy.resetForm('queryRef')
@@ -506,10 +507,7 @@ function resetQuery() {
   queryParams.value.endDate = undefined
   handleQuery()
 }
-
-function handleSelectionChange() {
-  // 预留：后续如需批量操作
-}
+function handleSelectionChange() {}
 
 // ---------------- 新增 / 修改 ----------------
 

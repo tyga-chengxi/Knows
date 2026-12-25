@@ -318,4 +318,59 @@ describe('requestStream', () => {
     expect(onErrorNet).toHaveBeenCalledTimes(1)
     expect(onErrorNet).toHaveBeenCalledWith(networkErr)
   })
+
+  it('HTTP 401 与 403 响应附带鉴权语义元数据，JSON 401/403 响应体在流开始前即拦截', async () => {
+    sendChatMessage.mockResolvedValueOnce({ ok: false, status: 401 })
+    const onStart = vi.fn()
+    const onError401 = vi.fn()
+    await requestStream({
+      sessionId: 'session-401',
+      content: '触发登录过期',
+      onStart,
+      onError: onError401
+    })
+
+    expect(onStart).not.toHaveBeenCalled()
+    expect(onError401).toHaveBeenCalledTimes(1)
+    const err401 = onError401.mock.calls[0][0]
+    expect(err401).toBeInstanceOf(Error)
+    expect(err401.status).toBe(401)
+    expect(err401.authError).toBe(true)
+    expect(err401.reason).toBe('UNAUTHORIZED')
+    expect(err401.userMessage).toContain('登录')
+
+    sendChatMessage.mockResolvedValueOnce({ ok: false, status: 403 })
+    const onError403 = vi.fn()
+    await requestStream({
+      sessionId: 'session-403-meta',
+      content: '触发无权语义',
+      onStart,
+      onError: onError403
+    })
+
+    const err403 = onError403.mock.calls[0][0]
+    expect(err403.status).toBe(403)
+    expect(err403.authError).toBe(true)
+    expect(err403.reason).toBe('FORBIDDEN')
+    expect(err403.userMessage).toContain('权限')
+
+    sendChatMessage.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json;charset=UTF-8' },
+      json: vi.fn().mockResolvedValue({ code: 403, msg: '没有权限，请联系管理员授权' })
+    })
+    const onErrorJson403 = vi.fn()
+    await requestStream({
+      sessionId: 'session-json-403',
+      content: '触发若依 JSON 403',
+      onStart,
+      onError: onErrorJson403
+    })
+
+    expect(onStart).not.toHaveBeenCalled()
+    expect(onErrorJson403).toHaveBeenCalledTimes(1)
+    expect(onErrorJson403.mock.calls[0][0].status).toBe(403)
+    expect(onErrorJson403.mock.calls[0][0].userMessage).toBe('没有权限，请联系管理员授权')
+  })
 })

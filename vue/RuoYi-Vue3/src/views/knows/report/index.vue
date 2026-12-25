@@ -47,7 +47,7 @@
           </el-table>
         </el-tab-pane>
 
-        <el-tab-pane label="提醒记录" name="log">
+        <el-tab-pane v-if="canViewNotifyLogs" label="提醒记录" name="log">
           <div class="tab-toolbar">
             <span class="toolbar-tip">
               周报与投递提醒的每次发送都会留痕：状态为「通道未配置」表示服务端没配 MAIL_USERNAME，内容仍可在站内查看。
@@ -113,7 +113,7 @@
           <div class="report-title">本周复盘</div>
           <div class="report-fail-row">
             <span>生成失败：{{ current.errorMsg || 'AI 服务异常' }}</span>
-            <el-button link type="primary" @click="handleRegenerate(current)">重新生成</el-button>
+            <el-button v-hasPermi="['knows:report:regenerate']" link type="primary" @click="handleRegenerate(current)">重新生成</el-button>
           </div>
         </div>
         <div v-else-if="current.status === '3'" class="report-box">
@@ -142,8 +142,10 @@ import { marked } from 'marked'
 import { Loading } from '@element-plus/icons-vue'
 import { listWeeklyReports, getWeeklyReport, regenerateWeeklyReport } from '@/api/knows/report'
 import { listNotifyLogs } from '@/api/knows/notify'
+import auth from '@/plugins/auth'
 
 const { proxy } = getCurrentInstance()
+const canViewNotifyLogs = computed(() => auth.hasPermi('knows:notify:query'))
 
 const activeTab = ref('report')
 const loading = ref(false)
@@ -210,6 +212,7 @@ async function loadReports() {
 }
 
 async function loadLogs() {
+  if (!canViewNotifyLogs.value) return
   logLoading.value = true
   try {
     const res = await listNotifyLogs(50)
@@ -257,7 +260,9 @@ async function handleRegenerate(row) {
 
 onMounted(() => {
   loadReports()
-  loadLogs()
+  if (canViewNotifyLogs.value) {
+    loadLogs()
+  }
 })
 </script>
 

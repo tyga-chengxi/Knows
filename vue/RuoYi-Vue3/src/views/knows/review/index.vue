@@ -38,6 +38,7 @@
               <el-button link type="primary" icon="View" @click="openReview(row)">复盘</el-button>
               <el-button
                 v-if="row.status === '0'"
+                v-hasPermi="['knows:chat:history']"
                 link type="primary"
                 icon="ChatDotRound"
                 @click="continueChat(row)"
@@ -100,7 +101,7 @@
           <div class="eval-title">综合评价</div>
           <div class="eval-fail-row">
             <span>综合评价生成失败，不影响查看下方打分问答，可稍后重试。</span>
-            <el-button link type="primary" :loading="retrying" @click="handleRetrySummary">重新生成</el-button>
+            <el-button v-hasPermi="['knows:session:end']" link type="primary" :loading="retrying" @click="handleRetrySummary">重新生成</el-button>
           </div>
         </div>
         <div v-else-if="review.evaluation" class="eval-box">

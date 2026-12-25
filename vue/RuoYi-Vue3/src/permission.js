@@ -5,6 +5,7 @@ import 'nprogress/nprogress.css'
 import { getToken } from '@/utils/auth'
 import { isHttp, isPathMatch } from '@/utils/validate'
 import { isRelogin } from '@/utils/request'
+import { buildLoginRedirect, resolveAuthorizedTarget } from '@/utils/routeGuard'
 import useUserStore from '@/store/modules/user'
 import useLockStore from '@/store/modules/lock'
 import useSettingsStore from '@/store/modules/settings'
@@ -45,18 +46,28 @@ router.beforeEach(async (to, from) => {
         await useUserStore().getInfo()
         isRelogin.show = false
         // 根据roles权限生成可访问的路由
-        const accessRoutes = await usePermissionStore().generateRoutes()
+        const permissionStore = usePermissionStore()
+        const accessRoutes = await permissionStore.generateRoutes()
         accessRoutes.forEach(route => {
           if (!isHttp(route.path)) {
-            router.addRoute(route)
+            permissionStore.registerRoute(route)
           }
         })
+        // 登录后回跳目标按新角色可达路由二次校验，避免跨角色直落 404
+        if (from.path === '/login') {
+          const authorizedTarget = resolveAuthorizedTarget(to.fullPath, router)
+          if (authorizedTarget === '/' && to.path !== '/' && to.path !== '/index') {
+            return { path: '/', replace: true }
+          }
+        }
         // 重新导航到目标路由，确保动态路由已注册
         return { ...to, replace: true }
       } catch (err) {
+        isRelogin.show = false
         await useUserStore().logOut()
-        ElMessage.error(err)
-        return { path: '/' }
+        ElMessage.error(err?.message || err || '获取用户信息失败，请重新登录')
+        NProgress.done()
+        return buildLoginRedirect(to.fullPath)
       }
     }
     return true
@@ -67,7 +78,7 @@ router.beforeEach(async (to, from) => {
       return true
     }
     NProgress.done()
-    return `/login?redirect=${to.fullPath}` // 否则全部重定向到登录页
+    return buildLoginRedirect(to.fullPath) // 否则全部重定向到登录页
   }
 })
 

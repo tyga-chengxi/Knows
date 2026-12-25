@@ -9,12 +9,12 @@
         <span v-if="pressureMode === '1'" class="header-tag tag-pressure">压力模式</span>
       </div>
       <div class="header-right">
-        <el-dropdown trigger="click" @command="handleContextMenu">
+        <el-dropdown v-if="canOperateMenu" trigger="click" @command="handleContextMenu">
           <el-button text icon="MoreFilled" />
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="clear">清空上下文</el-dropdown-item>
-              <el-dropdown-item command="end" divided>结束面试</el-dropdown-item>
+              <el-dropdown-item v-hasPermi="['knows:chat:clear']" command="clear">清空上下文</el-dropdown-item>
+              <el-dropdown-item v-hasPermi="['knows:session:end']" command="end" divided>结束面试</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -52,7 +52,7 @@
     <!-- 输入区 -->
     <ChatInput
       ref="inputRef"
-      :disabled="!sessionId || streaming || ended"
+      :disabled="!sessionId || streaming || ended || !canSend"
       :session-id="sessionId"
       @send="handleSend"
     />
@@ -60,10 +60,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, MoreFilled, ChatDotRound } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
+import auth from '@/plugins/auth'
 import ChatMessage from './components/ChatMessage.vue'
 import ChatInput from './components/ChatInput.vue'
 import { getChatHistory, clearChatContext, endSession } from '@/api/knows/chat'
@@ -72,6 +73,8 @@ import { requestStream } from '@/utils/stream'
 
 const route = useRoute()
 const router = useRouter()
+const canSend = computed(() => auth.hasPermi('knows:chat:send'))
+const canOperateMenu = computed(() => auth.hasPermiOr(['knows:chat:clear', 'knows:session:end']))
 
 const sessionId = ref(route.query.sessionId || '')
 const roleName = ref('资深后端开发')
@@ -105,9 +108,10 @@ async function loadHistory() {
 
 /** 发送消息（SSE 流式） */
 async function handleSend(content) {
-  // 没有 sessionId：阶段3起创建入口唯一化，统一跳转三步向导 start 页
+  if (!canSend.value) return
+  // 没有 sessionId：阶段3起创建入口唯一化，统一跳转三步向导 start 页（无权回首页）
   if (!sessionId.value) {
-    router.push({ path: '/knows/start' })
+    router.push({ path: auth.hasPermi('knows:session:create') ? '/knows/start' : '/index' })
     return
   }
 
@@ -173,7 +177,7 @@ async function handleSend(content) {
       scrollToBottom()
     },
     onError: (error) => {
-      ElMessage.error('AI响应异常: ' + error.message)
+      ElMessage.error('AI响应异常: ' + (error?.userMessage || error?.message || '未知错误'))
       streaming.value = false
     }
   })
@@ -228,7 +232,7 @@ async function handleContextMenu(command) {
 
 /** 返回（回到开始向导重新选择；旧 /knows/role 已随角色管理退役） */
 function goBack() {
-  router.push('/knows/start')
+  router.push(auth.hasPermi('knows:session:create') ? '/knows/start' : '/index')
 }
 
 /** 滚动到底部 */

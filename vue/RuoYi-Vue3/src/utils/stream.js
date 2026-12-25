@@ -1,5 +1,30 @@
 import { sendChatMessage } from '@/api/knows/chat'
 
+function createStreamAuthError(status, serverMessage) {
+  if (status === 401) {
+    const msg = serverMessage || '登录状态已过期，请重新登录'
+    const err = new Error(msg)
+    err.status = 401
+    err.code = 401
+    err.authError = true
+    err.reason = 'UNAUTHORIZED'
+    err.userMessage = msg
+    return err
+  }
+  if (status === 403) {
+    const err = new Error('请求失败: 403')
+    err.status = 403
+    err.code = 403
+    err.authError = true
+    err.reason = 'FORBIDDEN'
+    err.userMessage = serverMessage || '没有权限执行该操作，请联系管理员授权'
+    return err
+  }
+  const err = new Error('请求失败: ' + status)
+  err.status = status
+  return err
+}
+
 /**
  * SSE 流式请求处理器
  * 使用 fetch + ReadableStream 处理 POST SSE 流
@@ -17,7 +42,15 @@ export async function requestStream({ sessionId, content, onStart, onIntent, onT
   try {
     const response = await sendChatMessage(sessionId, content)
     if (!response.ok) {
-      throw new Error('请求失败: ' + response.status)
+      throw createStreamAuthError(response.status)
+    }
+
+    const contentType = response.headers?.get?.('content-type') || ''
+    if (contentType.toLowerCase().includes('application/json') && typeof response.json === 'function') {
+      const payload = await response.json().catch(() => null)
+      if (payload && (payload.code === 401 || payload.code === 403)) {
+        throw createStreamAuthError(payload.code, payload.msg)
+      }
     }
 
     const reader = response.body.getReader()

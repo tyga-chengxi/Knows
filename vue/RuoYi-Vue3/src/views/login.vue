@@ -88,6 +88,7 @@
 import { getCodeImg } from "@/api/login"
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
+import { buildPostLoginTarget } from "@/utils/routeGuard"
 import useUserStore from '@/store/modules/user'
 import defaultSettings from '@/settings'
 
@@ -141,14 +142,8 @@ function handleLogin() {
       }
       // 调用action的登录方法
       userStore.login(loginForm.value).then(() => {
-        const query = route.query
-        const otherQueryParams = Object.keys(query).reduce((acc, cur) => {
-          if (cur !== "redirect") {
-            acc[cur] = query[cur]
-          }
-          return acc
-        }, {})
-        router.push({ path: redirect.value || "/", query: otherQueryParams })
+        const target = buildPostLoginTarget(redirect.value, route.query)
+        router.push(target)
       }).catch(() => {
         loading.value = false
         // 重新获取验证码

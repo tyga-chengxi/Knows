@@ -102,7 +102,7 @@
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="历史报表" name="history">
+      <el-tab-pane v-if="canViewReports" label="历史报表" name="history">
         <div class="table-scroll">
           <el-table :data="reports" size="small" max-height="360">
             <el-table-column label="运行时间" prop="runAt" width="160" />
@@ -143,22 +143,16 @@
 
 <script setup>
 import { runRagEval, getRagEvalConfig, listRagEvalReports } from '@/api/knows/rag'
+import auth from '@/plugins/auth'
 
 const { proxy } = getCurrentInstance()
-
+const canViewReports = computed(() => auth.hasPermi('knows:rag:report'))
 const visible = defineModel({ type: Boolean, default: false })
-
 const running = ref(false)
 const activeTab = ref('detail')
 const result = ref(null)
 const reports = ref([])
-
-const form = reactive({
-  topN: 3,
-  candidateLimit: 200,
-  useRerank: true,
-  saveReport: true
-})
+const form = reactive({ topN: 3, candidateLimit: 200, useRerank: true, saveReport: true })
 
 async function handleOpen() {
   try {
@@ -171,6 +165,7 @@ async function handleOpen() {
 }
 
 async function loadReports() {
+  if (!canViewReports.value) return
   try {
     const res = await listRagEvalReports(20)
     reports.value = res.data || []

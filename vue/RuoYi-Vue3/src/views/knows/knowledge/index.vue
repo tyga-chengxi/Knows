@@ -82,6 +82,7 @@
               v-model="scope.row.status"
               active-value="0"
               inactive-value="1"
+              :disabled="!canEdit"
               @change="handleStatusChange(scope.row)"
             />
           </template>
@@ -222,10 +223,12 @@
 <script setup name="KnowsKnowledge">
 import { listKnowledge, getKnowledge, addKnowledge, updateKnowledge, delKnowledge, changeKnowledgeStatus, uploadKnowledge } from "@/api/knows/knowledge"
 import { listAvailableCareers } from "@/api/knows/career"
+import auth from "@/plugins/auth"
 import RagEvalDialog from './components/RagEvalDialog.vue'
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = useDict("sys_normal_disable")
+const canEdit = computed(() => auth.hasPermi("knows:knowledge:edit"))
 
 const knowledgeList = ref([])
 const open = ref(false)

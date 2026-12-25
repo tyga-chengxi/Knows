@@ -5,6 +5,7 @@ import { login, logout, getInfo } from '@/api/login'
 import { getToken, setToken, removeToken } from '@/utils/auth'
 import { isHttp, isEmpty } from "@/utils/validate"
 import useLockStore from '@/store/modules/lock'
+import usePermissionStore from '@/store/modules/permission'
 import defAva from '@/assets/images/profile.jpg'
 
 const useUserStore = defineStore(
@@ -75,18 +76,19 @@ const useUserStore = defineStore(
           })
         })
       },
-      // 退出系统
+      // 退出系统（后端异常时仍强制清理本地登录态与动态路由，防死循环与切号路由残留）
       logOut() {
-        return new Promise((resolve, reject) => {
-          logout(this.token).then(() => {
-            this.token = ''
-            this.roles = []
-            this.permissions = []
-            removeToken()
-            resolve()
-          }).catch(error => {
-            reject(error)
-          })
+        return new Promise((resolve) => {
+          logout(this.token)
+            .catch(() => {})
+            .finally(() => {
+              this.token = ''
+              this.roles = []
+              this.permissions = []
+              removeToken()
+              usePermissionStore().resetRoutes()
+              resolve()
+            })
         })
       }
     }
