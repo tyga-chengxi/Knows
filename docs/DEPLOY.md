@@ -16,6 +16,13 @@
 | Redis | 6+/7 | `localhost:6379`，database 0 |
 | Node/PNPM | 18+ / 8+ | `pnpm -v` |
 | Maven | 3.8+（或 IDE 内置） | 本机可用（已验证）：`C:\Users\Dell\.trae-cn\tools\maven\latest\bin\mvn`，配合 `JAVA_HOME=D:\Development\JAVA\JDK\jdk-17`；`mvn -pl ruoyi-admin -am -DskipTests compile` 已 BUILD SUCCESS |
+| Docker | 可选（仅 L2/L3 集成测试需要） | `docker info`；`mvn verify` 会通过 Testcontainers 拉起隔离的 MySQL 8 + Redis 7 容器，无 Docker 时只跑 L1 `mvn test` 即可，`*IT.java` 不会在 `test` 阶段触发 |
+
+> **测试分层运行说明**：L1 纯逻辑单测用 `mvn -pl ruoyi-admin -am test '-Dfile.encoding=UTF-8'`（Surefire 只跑 `*Test.java`，不启动容器、不需要 Docker）。
+>
+> L2/L3 隔离库集成测试用同命令把 `test` 换成 `verify`（Failsafe 才跑 `*IT.java`，需本机 Docker 可用来启动 Testcontainers 的 MySQL 8 + Redis 7，全程不连真实开发库、不调用真实模型）。
+>
+> 夜间与手动触发由 `.github/workflows/nightly.yml` 执行 `mvn -B -pl ruoyi-admin -am verify -Dfile.encoding=UTF-8`。**待 Docker/Nightly CI 实跑验证。**
 
 ### 1.2 密钥环境变量（启动前必设）
 
@@ -28,6 +35,7 @@
 | `DRUID_CONSOLE_ENABLED` | 是否启用 Druid 监控控制台 | 可选，默认 `false`（关闭） |
 | `DRUID_ALLOW` | Druid 控制台允许来源 | 可选，默认 `127.0.0.1` |
 | `DRUID_USERNAME` / `DRUID_PASSWORD` | Druid 控制台账号与强口令 | 仅启用控制台时必设；不提供弱默认口令 |
+| `LOG_PATH` | 日志根目录 | 可选，默认 `./logs`（相对后端进程工作目录）；部署建议设为绝对路径且进程有写权限。日志含 `sys-info.log`/`sys-error.log`/`sys-user.log`/`knows-ai.log`，按日轮转保留 60 天 |
 
 PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_KEY=sk-xxx`。
 
@@ -59,7 +67,7 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 > 判断当前后端连的是哪儿，最可靠的三步（不用猜）：
 > 1. 看运行参数：`Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Select ProcessId,CommandLine`，找 `com.ruoyi.RuoYiApplication` 那个进程；
 > 2. 看它真正加载的配置：`ruoyi-admin/target/classes/application-druid.yml` 的 `url`（**不是** `src/main/resources` 那份——两份可能不一致）；
-> 3. 看错误日志落在哪：`logback.xml` 的 `log.path=/home/ruoyi/logs`，在 Windows 上解析为**当前盘符根目录**下的 `\home\ruoyi\logs`（本机是 `E:\home\ruoyi\logs`），`sys-error.log` 的写入时间能直接对上"什么时候还在报错"。
+> 3. 看错误日志落在哪：`logback-spring.xml` 的日志目录取 `logging.file.path`（默认 `./logs`，可由环境变量 `LOG_PATH` 覆盖为绝对路径），在 Windows 下相对路径解析为**后端进程工作目录**下的 `\logs`（IDE 直接运行通常在工作目录即仓库/模块根下），`sys-error.log` 的写入时间能直接对上"什么时候还在报错"。
 
 > 仓库为「全新空库部署脚本 + 增量脚本」组合；旧版分散的 `knows_20260728.sql` / `knows_menu_20260825.sql` 等已合并进下方 ①。
 
