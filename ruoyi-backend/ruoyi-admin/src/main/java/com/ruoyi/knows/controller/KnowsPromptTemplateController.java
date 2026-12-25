@@ -42,7 +42,7 @@ public class KnowsPromptTemplateController extends BaseController {
     }
 
     /** 新增 */
-    @Log(title = "提示词模板", businessType = BusinessType.INSERT)
+    @Log(title = "提示词模板", businessType = BusinessType.INSERT, excludeParamNames = {"systemPrompt"})
     @PreAuthorize("@ss.hasPermi('knows:prompt:add')")
     @PostMapping
     public AjaxResult add(@RequestBody KnowsPromptTemplate template) {
@@ -50,7 +50,7 @@ public class KnowsPromptTemplateController extends BaseController {
     }
 
     /** 编辑 */
-    @Log(title = "提示词模板", businessType = BusinessType.UPDATE)
+    @Log(title = "提示词模板", businessType = BusinessType.UPDATE, excludeParamNames = {"systemPrompt"})
     @PreAuthorize("@ss.hasPermi('knows:prompt:edit')")
     @PutMapping
     public AjaxResult edit(@RequestBody KnowsPromptTemplate template) {

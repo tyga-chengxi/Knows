@@ -2,6 +2,7 @@ package com.ruoyi.knows.common;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.ruoyi.knows.common.logging.LogMasker;
 import com.ruoyi.knows.domain.KnowsJobApplication;
 import com.ruoyi.knows.domain.KnowsNotifySetting;
 import com.ruoyi.knows.mapper.KnowsJobApplicationMapper;
@@ -158,7 +159,7 @@ public class KnowsNotifyTask {
             markReminded(due);
             return true;
         } catch (Exception e) {
-            log.warn("[投递提醒] 发送失败 userId={} to={} err={}", userId, email, e.getMessage());
+            log.warn("[投递提醒] 发送失败 userId={} to={} err={}", userId, LogMasker.maskEmail(email), e.getMessage());
             notifyService.markResult(logId, IKnowsNotifyService.LOG_FAILED, email, title, summary,
                     due.size(), e.getMessage());
             return false;

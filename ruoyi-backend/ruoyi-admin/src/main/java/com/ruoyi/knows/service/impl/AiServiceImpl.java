@@ -2,7 +2,6 @@ package com.ruoyi.knows.service.impl;
 
 import cn.hutool.cache.Cache;
 import cn.hutool.cache.CacheUtil;
-import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.knows.common.KnowsIntent;
@@ -18,6 +17,7 @@ import com.ruoyi.knows.service.IKnowsChatService;
 import com.ruoyi.knows.service.IKnowsSessionService;
 import com.ruoyi.knows.service.agent.IntentRouter;
 import com.ruoyi.knows.service.rag.HybridRetriever;
+import com.ruoyi.knows.utils.AiStreamErrorSupport;
 import com.ruoyi.knows.utils.ResumeReportParser;
 import com.ruoyi.knows.utils.ScoreBlockParser;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -27,7 +27,6 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import reactor.core.publisher.Flux;
 
@@ -218,29 +217,9 @@ public class AiServiceImpl implements AiService {
                         }
                     },
                     error -> {
-                        // DashScope 真实错误原因在响应体里（WebClientResponseException.getMessage() 只有状态行），
-                        // 提取 body 打印日志 + 透传前端，避免被"400 Bad Request"蒙蔽（如欠费 Arrearage / 模型未开通）
-                        String detail = error.getMessage();
-                        if (error instanceof WebClientResponseException wce) {
-                            String body = wce.getResponseBodyAsString();
-                            log.error("DashScope 流式调用失败 status={} body={}",
-                                    wce.getStatusCode().value(), body);
-                            if (body != null && !body.isBlank()) {
-                                try {
-                                    Object msg = JSON.parseObject(body).get("message");
-                                    if (msg == null) {
-                                        Object err = JSON.parseObject(body).get("error");
-                                        if (err instanceof Map<?, ?> em) msg = em.get("message");
-                                    }
-                                    if (msg != null) detail = detail + " | " + msg;
-                                } catch (Exception ignore) {
-                                    detail = detail + " | " + body;
-                                }
-                            }
-                        } else {
-                            log.error("DashScope 流式调用失败", error);
-                        }
-                        sendEvent(emitter, "error", Map.of("message", "AI生成异常: " + detail));
+                        // 原始错误体仅截断脱敏写入 knows-ai 日志；前端只收结构化错误原因/traceId，不透传原始 body
+                        String detail = AiStreamErrorSupport.describe(error);
+                        sendEvent(emitter, "error", AiStreamErrorSupport.errorPayload("AI生成异常: " + detail));
                         emitter.complete();
                     },
                     () -> {
@@ -274,7 +253,7 @@ public class AiServiceImpl implements AiService {
                     }
             );
         } catch (Exception e) {
-            sendEvent(emitter, "error", Map.of("message", "服务异常: " + e.getMessage()));
+            sendEvent(emitter, "error", AiStreamErrorSupport.errorPayload("服务异常: " + e.getMessage()));
             emitter.complete();
         }
     }

@@ -8,6 +8,7 @@ import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.knows.common.KnowsMailSender;
 import com.ruoyi.knows.common.KnowsMailTemplate;
+import com.ruoyi.knows.common.logging.LogMasker;
 import com.ruoyi.knows.domain.KnowsNotifyLog;
 import com.ruoyi.knows.domain.KnowsNotifySetting;
 import com.ruoyi.knows.mapper.KnowsNotifyLogMapper;
@@ -137,7 +138,7 @@ public class KnowsNotifyServiceImpl implements IKnowsNotifyService {
         try {
             mailSender.sendHtml(email, subject, html);
         } catch (Exception e) {
-            log.warn("[通知] 测试邮件发送失败 to={} err={}", email, e.getMessage());
+            log.warn("[通知] 测试邮件发送失败 to={} err={}", LogMasker.maskEmail(email), e.getMessage());
             throw new ServiceException("发送失败：" + e.getMessage());
         }
     }

@@ -60,8 +60,13 @@ server:
 
 # 日志配置
 logging:
+  # 日志根目录：默认 ./logs，部署时通过 LOG_PATH 指定绝对路径
+  file:
+    path: ${LOG_PATH:./logs}
   level:
-    com.ruoyi: debug
+    # 默认不为 DEBUG：避免 MyBatis-Plus Slf4jImpl 把 Mapper SQL 与参数刷入日志
+    com.ruoyi: info
+    com.ruoyi.knows.mapper: warn
     org.springframework: warn
 
 # 用户配置

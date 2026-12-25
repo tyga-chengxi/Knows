@@ -94,7 +94,7 @@ public class IntentRouter {
         if (text.length() <= RULE_MAX_LEN) {
             for (Rule rule : RULES) {
                 if (rule.pattern().matcher(text).find()) {
-                    log.info("[意图路由] 规则命中 intent={} source={} text={}", rule.intent(), SOURCE_RULE, text);
+                    log.info("[意图路由] 规则命中 intent={} source={}", rule.intent(), SOURCE_RULE);
                     return new IntentResult(rule.intent(), SOURCE_RULE, 0);
                 }
             }
@@ -125,7 +125,7 @@ public class IntentRouter {
             if (label != null) {
                 CACHE.put(cacheKey, result);
             }
-            log.info("[意图路由] 模型分类 intent={} cost={}ms text={}", result.intent(), cost, text);
+            log.info("[意图路由] 模型分类 intent={} cost={}ms", result.intent(), cost);
             return result;
         } catch (Exception e) {
             long cost = System.currentTimeMillis() - start;

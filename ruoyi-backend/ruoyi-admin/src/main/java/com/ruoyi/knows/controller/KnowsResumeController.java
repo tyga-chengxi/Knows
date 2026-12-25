@@ -73,7 +73,7 @@ public class KnowsResumeController extends BaseController {
     }
 
     /** ③ 上传简历并触发分析（返回 resumeId + 首次分析ID，前端据此轮询） */
-    @Log(title = "简历分析", businessType = BusinessType.IMPORT)
+    @Log(title = "简历分析", businessType = BusinessType.IMPORT, excludeParamNames = {"targetJd"})
     @PreAuthorize("@ss.hasPermi('knows:resume:add')")
     @PostMapping("/upload")
     public AjaxResult upload(@RequestParam("file") MultipartFile file,
@@ -88,7 +88,7 @@ public class KnowsResumeController extends BaseController {
     }
 
     /** ④ 换方向/JD 重新分析（新建分析任务，保留历史报告） */
-    @Log(title = "简历分析", businessType = BusinessType.UPDATE)
+    @Log(title = "简历分析", businessType = BusinessType.UPDATE, excludeParamNames = {"targetJd"})
     @PreAuthorize("@ss.hasPermi('knows:resume:analyze')")
     @PostMapping("/analyze/{resumeId}")
     public AjaxResult reanalyze(@PathVariable Long resumeId,

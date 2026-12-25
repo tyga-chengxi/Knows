@@ -1,5 +1,6 @@
 package com.ruoyi.knows.common;
 
+import com.ruoyi.knows.common.logging.MdcTaskDecorator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -35,6 +36,8 @@ public class KnowsAsyncExecutorConfig {
         executor.setMaxPoolSize(16);
         executor.setQueueCapacity(32);
         executor.setThreadNamePrefix("ai-sse-");
+        // 请求线程的 MDC（traceId）透传到 AI 流式/总结/简历分析异步任务，执行后还原
+        executor.setTaskDecorator(new MdcTaskDecorator());
         // 拒绝策略：队列满载时抛 RejectedExecutionException（Controller 捕获 → SSE 提示繁忙重试），
         // 不用 CallerRuns：流式长任务若回退到请求线程执行会长时间占住 Servlet 线程。
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());

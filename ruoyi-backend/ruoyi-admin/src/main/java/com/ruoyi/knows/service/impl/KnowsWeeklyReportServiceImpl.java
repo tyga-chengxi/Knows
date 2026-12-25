@@ -7,6 +7,7 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.knows.common.KnowsMailSender;
 import com.ruoyi.knows.common.KnowsMailTemplate;
+import com.ruoyi.knows.common.logging.LogMasker;
 import com.ruoyi.knows.domain.KnowsInterviewSession;
 import com.ruoyi.knows.domain.KnowsJobApplication;
 import com.ruoyi.knows.domain.KnowsJobApplicationEvent;
@@ -287,7 +288,7 @@ public class KnowsWeeklyReportServiceImpl implements IKnowsWeeklyReportService {
             notifyService.markResult(logId, IKnowsNotifyService.LOG_SENT, email, title, summary, 1, null);
             updateEmailStatus(reportId, EMAIL_SENT);
         } catch (Exception e) {
-            log.warn("[周报] 邮件发送失败 userId={} to={} err={}", userId, email, e.getMessage());
+            log.warn("[周报] 邮件发送失败 userId={} to={} err={}", userId, LogMasker.maskEmail(email), e.getMessage());
             notifyService.markResult(logId, IKnowsNotifyService.LOG_FAILED, email, title, summary, 1, e.getMessage());
             updateEmailStatus(reportId, EMAIL_FAILED);
         }

@@ -6,6 +6,7 @@ import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.knows.common.KnowsAsyncExecutorConfig;
 import com.ruoyi.knows.common.QuotaRateLimiter;
+import com.ruoyi.knows.common.logging.TraceIds;
 import com.ruoyi.knows.domain.KnowsChatRecord;
 import com.ruoyi.knows.domain.KnowsInterviewer;
 import com.ruoyi.knows.domain.KnowsInterviewSession;
@@ -154,6 +155,7 @@ public class KnowsChatController extends BaseController {
         Map<String, Object> payload = new HashMap<>();
         payload.put("type", "error");
         payload.put("message", message);
+        payload.put("traceId", TraceIds.currentOr("-"));
         try {
             emitter.send(SseEmitter.event().data(payload));
         } catch (Exception ignore) {

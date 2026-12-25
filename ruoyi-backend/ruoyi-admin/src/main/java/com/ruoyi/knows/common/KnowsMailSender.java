@@ -1,6 +1,7 @@
 package com.ruoyi.knows.common;
 
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.knows.common.logging.LogMasker;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,7 +52,7 @@ public class KnowsMailSender {
         helper.setSubject(subject);
         helper.setText(text);
         javaMailSender.send(message);
-        log.info("[业务邮件] 纯文本发送成功,to={},subject={}", to, subject);
+        log.info("[业务邮件] 纯文本发送成功,to={},subject={}", LogMasker.maskEmail(to), subject);
     }
 
     /** 发送 HTML 邮件（邮件客户端要求内联样式，故 HTML 由调用方拼好传入） */
@@ -63,6 +64,6 @@ public class KnowsMailSender {
         helper.setSubject(subject);
         helper.setText(html, true);
         javaMailSender.send(message);
-        log.info("[业务邮件] HTML发送成功,to={},subject={}", to, subject);
+        log.info("[业务邮件] HTML发送成功,to={},subject={}", LogMasker.maskEmail(to), subject);
     }
 }
