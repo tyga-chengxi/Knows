@@ -4,7 +4,7 @@
     <springProperty scope="context" name="LOG_PATH" source="logging.file.path" defaultValue="./logs"/>
     <!-- 统一文本格式：日期时间 + 线程 + 级别 + 类名 + traceId + 脱敏后的消息 -->
     <property name="log.pattern"
-              value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} traceId=%X{traceId:-} - %maskedMsg%n"/>
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} traceId=%X{traceId:-} - %maskedMsg%n%ex"/>
     <!-- 全量日志消息统一经过脱敏转换器（邮箱/手机号/身份证/密钥等） -->
     <conversionRule conversionWord="maskedMsg"
                     converterClass="com.ruoyi.knows.common.logging.MaskingConverter"/>
@@ -79,7 +79,7 @@
         <appender-ref ref="knows_ai"/>
     </logger>
     <!-- 用户日志 -->
-    <logger name="sys-user" level="info">
+    <logger name="sys-user" level="info" additivity="false">
         <appender-ref ref="sys-user"/>
     </logger>
 

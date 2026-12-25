@@ -10,17 +10,24 @@ import com.ruoyi.knows.domain.KnowsPermissionResource;
 import com.ruoyi.knows.mapper.KnowsPermissionResourceMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * 知识库标签资源权限校验（权限链路第3层：JWT → perms 功能权限 → 本层资源权限 → 配额限流 → 行数据过滤）
  *
- * 规则（定稿五.3 + 拍板点4）：
+ * 规则：
  * - admin（isAdmin）全权限放行；
- * - 校验维度 = 登录用户主系统角色 + 文档标签，按权限位掩码按位与（1查 2增 4改 8删 16上传）；
- * - 未配置权限行的角色 → 默认拒绝；
- * - 多标签文档 → 全部标签均需具备对应操作位（安全优先）；
- * - 无标签文档不纳入标签权限管控（定稿未覆盖，待架构师确认）。
+ * - 有标签：全部标签均需具备对应权限位；多角色按任一角色具备该标签对应位放行（按位或）；
+ * - 空角色/未登录 → 默认拒绝（admin 除外）；
+ * - 无标签：读（PERM_QUERY）放行，写操作（增/改/删/上传）仅公共数据管理员可做；
+ * - 未配置权限行的标签 → 默认拒绝。
  *
  * @author ruoyi
  */
@@ -42,31 +49,107 @@ public class KnowsTagPermissionChecker {
 
     /** 校验登录用户对 tags 集合是否具备 requiredBit 操作位，不满足抛 ServiceException */
     public void check(String tags, int requiredBit) {
-        if (StringUtils.isBlank(tags)) {
-            return; // 无标签资源不纳入标签权限管控
+        List<String> tagList = parseTags(tags);
+        if (tagList.isEmpty()) {
+            // 无标签：查询沿用行级可见性；写操作仅公共数据管理员可做
+            if (requiredBit == PERM_QUERY) {
+                return;
+            }
+            if (!OwnerAccess.canManagePublic()) {
+                throw new ServiceException("无权操作无标签知识条目");
+            }
+            return;
         }
-        LoginUser loginUser = SecurityUtils.getLoginUser();
-        if (loginUser == null || loginUser.getUser().isAdmin()) {
-            return; // 未登录由 JWT 层拦截；admin 全权限
+        if (OwnerAccess.isAdmin()) {
+            return;
         }
-        List<SysRole> roles = loginUser.getUser().getRoles();
-        if (roles == null || roles.isEmpty()) {
-            return; // 无系统角色：perms 层已拦截，此处兜底放行
+        List<Long> roleIds = currentRoleIds();
+        if (roleIds.isEmpty()) {
+            throw new ServiceException("当前账号无可用角色，无权操作该知识库标签");
         }
-        Long roleId = roles.get(0).getRoleId();
-        for (String raw : tags.split(",")) {
-            String tag = raw.trim();
-            if (StringUtils.isBlank(tag)) {
+        List<KnowsPermissionResource> rows = permMapper.selectList(new LambdaQueryWrapper<KnowsPermissionResource>()
+                .in(KnowsPermissionResource::getRoleId, roleIds)
+                .in(KnowsPermissionResource::getResourceTag, tagList));
+        Map<String, Integer> permByTag = new HashMap<>();
+        for (KnowsPermissionResource row : rows) {
+            if (row == null || row.getResourceTag() == null) {
                 continue;
             }
-            KnowsPermissionResource row = permMapper.selectOne(new LambdaQueryWrapper<KnowsPermissionResource>()
-                    .eq(KnowsPermissionResource::getRoleId, roleId)
-                    .eq(KnowsPermissionResource::getResourceTag, tag)
-                    .last("limit 1"));
-            // 默认拒绝：未配置行或掩码不含该操作位均视为无权限
-            if (row == null || (row.getPermission() & requiredBit) == 0) {
+            int perm = row.getPermission() == null ? 0 : row.getPermission();
+            permByTag.merge(row.getResourceTag(), perm, (a, b) -> a | b);
+        }
+        for (String tag : tagList) {
+            int perm = permByTag.getOrDefault(tag, 0);
+            if ((perm & requiredBit) == 0) {
                 throw new ServiceException("无该知识库标签[" + tag + "]的操作权限");
             }
         }
+    }
+
+    /**
+     * 当前用户可查询的标签集合：
+     * - admin 返回 null 表示标签维度不限；
+     * - 未登录/空角色返回空集；
+     * - 其余返回任一角色具备 PERM_QUERY 位的 resourceTag 集合。
+     */
+    public Set<String> queryableTags() {
+        if (OwnerAccess.isAdmin()) {
+            return null;
+        }
+        List<Long> roleIds = currentRoleIds();
+        if (roleIds.isEmpty()) {
+            return Set.of();
+        }
+        List<KnowsPermissionResource> rows = permMapper.selectList(new LambdaQueryWrapper<KnowsPermissionResource>()
+                .in(KnowsPermissionResource::getRoleId, roleIds));
+        Set<String> result = new LinkedHashSet<>();
+        for (KnowsPermissionResource row : rows) {
+            if (row == null || StringUtils.isBlank(row.getResourceTag())) {
+                continue;
+            }
+            int perm = row.getPermission() == null ? 0 : row.getPermission();
+            if ((perm & PERM_QUERY) != 0) {
+                result.add(row.getResourceTag().trim());
+            }
+        }
+        return result;
+    }
+
+    /** 当前登录用户的全部非空角色ID（未登录返回空集，不抛异常） */
+    private List<Long> currentRoleIds() {
+        LoginUser loginUser;
+        try {
+            loginUser = SecurityUtils.getLoginUser();
+        } catch (Exception e) {
+            return List.of();
+        }
+        if (loginUser == null || loginUser.getUser() == null) {
+            return List.of();
+        }
+        List<SysRole> roles = loginUser.getUser().getRoles();
+        if (roles == null || roles.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> ids = new HashSet<>();
+        for (SysRole role : roles) {
+            if (role != null && role.getRoleId() != null) {
+                ids.add(role.getRoleId());
+            }
+        }
+        return new ArrayList<>(ids);
+    }
+
+    private List<String> parseTags(String tags) {
+        if (StringUtils.isBlank(tags)) {
+            return List.of();
+        }
+        Set<String> distinct = new LinkedHashSet<>();
+        for (String raw : tags.split(",")) {
+            String tag = raw.trim();
+            if (!tag.isEmpty()) {
+                distinct.add(tag);
+            }
+        }
+        return distinct.stream().filter(Objects::nonNull).toList();
     }
 }

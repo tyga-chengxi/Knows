@@ -6,29 +6,32 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.knows.domain.KnowsApiQuota;
 import com.ruoyi.knows.mapper.KnowsApiQuotaMapper;
-import org.redisson.api.RAtomicLong;
+import org.redisson.api.RScript;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
- * API 配额限流器（Redisson + knows_api_quota）
- * ASR 与 AI 两个入口共用，角色维度每日配额检查。
+ * API 配额限流器（Redisson Lua + knows_api_quota）
+ * ASR / AI / 简历分析共用，角色维度日/月双限流。
  *
- * 规则（架构定稿）：
- *   1. 读 knows_api_quota(roleId, apiType).daily_limit（配额配置绑定系统角色 sys_role）
- *   2. daily_limit == 0 → 放行（管理员豁免，0=不限）
- *   3. key = "quota:" + apiType + ":" + yyyyMMdd + ":" + roleId + ":" + userId
- *      （配额配置按角色、扣费计数按用户：roleId 决定额度，userId 决定扣谁的额度，
- *        防止同角色下不同用户互相挤占共享额度；userId 为空时回退仅 roleId 维度）
- *   4. count = RAtomicLong(key).incrementAndGet()
- *   5. 首次创建时 set expire 到次日零点
- *   6. count > daily_limit → 抛 ServiceException（403 文案）
+ * 规则：
+ *   1. 读 knows_api_quota(roleId, apiType) 的 daily_limit / monthly_limit；缺行=不限，某维 0=该维不限；
+ *   2. roleId=null 或两维均不限 → 不计数，返回 noop 预占凭证；
+ *   3. Redis Lua 原子校验两维计数：已触顶维度仅从 limit 自增到 limit+1 后封顶不再增长，
+ *      不增加未触顶维度；日限优先判定；
+ *   4. 未超限时对启用维度自增，首次或缺失 TTL 时补齐到次日零点/次月零点；
+ *   5. 日键 quota:{apiType}:{yyyyMMdd}:{roleId}:{userId}，月键 quota:{apiType}:{yyyyMM}:{roleId}:{userId}；
+ *   6. 超限抛 ServiceException(403)（日限文案保持原文，月限使用本新月度文案）；Redis 异常抛 503。
  *
  * 配额绑定系统角色 sys_role（roleId = 登录用户主角色），与面试角色 knows_role 隔离。
  *
@@ -47,15 +50,46 @@ public class QuotaRateLimiter {
     /** 配额键前缀 */
     private static final String QUOTA_KEY_PREFIX = "quota:";
 
-    /** 超限提示文案（ASR） */
-    private static final String MSG_ASR_OVER = "今日语音识别次数已达上限，请改用文字答题";
-    /** 超限提示文案（AI） */
-    private static final String MSG_AI_OVER = "今日使用次数已达上限，请改用文字答题";
-    /** 超限提示文案（简历分析） */
-    private static final String MSG_RESUME_OVER = "今日简历分析次数已达上限，请明日再试";
+    private static final String MSG_ASR_OVER_DAY = "今日语音识别次数已达上限，请改用文字答题";
+    private static final String MSG_AI_OVER_DAY = "今日使用次数已达上限，请改用文字答题";
+    private static final String MSG_RESUME_OVER_DAY = "今日简历分析次数已达上限，请明日再试";
+    private static final String MSG_ASR_OVER_MONTH = "本月语音识别次数已达上限，请下月再试";
+    private static final String MSG_AI_OVER_MONTH = "本月使用次数已达上限，请下月再试";
+    private static final String MSG_RESUME_OVER_MONTH = "本月简历分析次数已达上限，请下月再试";
 
-    /** 配额配置缓存（key=roleId:apiType → dailyLimit，缺配/空=0）。TTL 60s；仅缓存配置，绝不缓存计数状态（计数走 Redis 原子自增） */
-    private static final Cache<String, Integer> QUOTA_CACHE = CacheUtil.newTimedCache(60_000L);
+    /** 日月双限原子校验/自增脚本：返回 0=通过，1=日超，2=月超（日优先） */
+    private static final String RESERVE_SCRIPT =
+            "local dayLimit = tonumber(ARGV[1]) "
+                    + "local monthLimit = tonumber(ARGV[2]) "
+                    + "local dayTtl = tonumber(ARGV[3]) "
+                    + "local monthTtl = tonumber(ARGV[4]) "
+                    + "local dayCount = tonumber(redis.call('GET', KEYS[1]) or '0') "
+                    + "local monthCount = tonumber(redis.call('GET', KEYS[2]) or '0') "
+                    + "local dayOver = dayLimit > 0 and dayCount >= dayLimit "
+                    + "local monthOver = monthLimit > 0 and monthCount >= monthLimit "
+                    + "if dayOver or monthOver then "
+                    + "  if dayOver and dayCount == dayLimit then "
+                    + "    redis.call('INCR', KEYS[1]) "
+                    + "    if redis.call('PTTL', KEYS[1]) < 0 then redis.call('PEXPIRE', KEYS[1], dayTtl) end "
+                    + "  end "
+                    + "  if monthOver and monthCount == monthLimit then "
+                    + "    redis.call('INCR', KEYS[2]) "
+                    + "    if redis.call('PTTL', KEYS[2]) < 0 then redis.call('PEXPIRE', KEYS[2], monthTtl) end "
+                    + "  end "
+                    + "  if dayOver then return 1 else return 2 end "
+                    + "end "
+                    + "if dayLimit > 0 then "
+                    + "  local c = redis.call('INCR', KEYS[1]) "
+                    + "  if c == 1 or redis.call('PTTL', KEYS[1]) < 0 then redis.call('PEXPIRE', KEYS[1], dayTtl) end "
+                    + "end "
+                    + "if monthLimit > 0 then "
+                    + "  local c = redis.call('INCR', KEYS[2]) "
+                    + "  if c == 1 or redis.call('PTTL', KEYS[2]) < 0 then redis.call('PEXPIRE', KEYS[2], monthTtl) end "
+                    + "end "
+                    + "return 0";
+
+    /** 配额配置缓存（key=roleId:apiType → QuotaConfig）。TTL 60s；仅缓存配置，绝不缓存计数状态 */
+    private static final Cache<String, QuotaConfig> QUOTA_CACHE = CacheUtil.newTimedCache(60_000L);
 
     private final RedissonClient redissonClient;
     private final KnowsApiQuotaMapper quotaMapper;
@@ -65,64 +99,97 @@ public class QuotaRateLimiter {
         this.quotaMapper = quotaMapper;
     }
 
+    /** 配额配置（0 表示该维不限） */
+    public record QuotaConfig(int dailyLimit, int monthlyLimit) {
+    }
+
     /**
-     * 角色配额每日检查（配额配置按角色、扣费计数按用户），通过返回 void，超限抛 ServiceException。
+     * 配额检查（兼容旧调用）：委托 reserve 且不释放预占。
      *
      * @param roleId  系统角色ID（登录用户主角色，决定配额额度）
      * @param userId  登录用户ID（决定计数维度；null 时回退仅 roleId，兼容旧行为）
-     * @param apiType API类型（API_TYPE_ASR / API_TYPE_AI）
+     * @param apiType API类型（API_TYPE_ASR / API_TYPE_AI / API_TYPE_RESUME）
      */
     public void check(Long roleId, Long userId, String apiType) {
-        // 1. 读配额配置（本地缓存 60s；查不到视为 0=不限）。语义不变：只缓存额度配置，计数仍每次走 Redis 原子自增
-        String cfgKey = roleId + ":" + apiType;
-        int dailyLimit = QUOTA_CACHE.get(cfgKey, () -> {
+        reserve(roleId, userId, apiType);
+    }
+
+    /**
+     * 预占配额：通过则返回凭证（本地失败/END 未发生外部调用时调用 release 归还），超限抛 403，Redis 异常抛 503。
+     */
+    public QuotaReservation reserve(Long roleId, Long userId, String apiType) {
+        if (roleId == null) {
+            return QuotaReservation.noop();
+        }
+        QuotaConfig config = QUOTA_CACHE.get(roleId + ":" + apiType, () -> {
             KnowsApiQuota quota = quotaMapper.selectOne(new LambdaQueryWrapper<KnowsApiQuota>()
                     .eq(KnowsApiQuota::getRoleId, roleId)
                     .eq(KnowsApiQuota::getApiType, apiType));
-            return (quota == null || quota.getDailyLimit() == null) ? 0 : quota.getDailyLimit();
+            int daily = quota == null || quota.getDailyLimit() == null ? 0 : quota.getDailyLimit();
+            int monthly = quota == null || quota.getMonthlyLimit() == null ? 0 : quota.getMonthlyLimit();
+            return new QuotaConfig(daily, monthly);
         });
-
-        // 2. daily_limit == 0 → 放行
-        if (dailyLimit <= 0) {
-            return;
+        if (config.dailyLimit() <= 0 && config.monthlyLimit() <= 0) {
+            return QuotaReservation.noop();
         }
 
-        // 3. 计数键：roleId 定额度，userId 定扣费主体；userId 为空回退 roleId 维度（防共享挤兑）
-        String day = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String key = QUOTA_KEY_PREFIX + apiType + ":" + day + ":" + roleId
-                + (userId != null ? ":" + userId : "");
+        LocalDate today = LocalDate.now();
+        String userSuffix = userId != null ? ":" + userId : "";
+        String dayKey = QUOTA_KEY_PREFIX + apiType + ":" + today.format(DateTimeFormatter.ofPattern("yyyyMMdd"))
+                + ":" + roleId + userSuffix;
+        String monthKey = QUOTA_KEY_PREFIX + apiType + ":" + today.format(DateTimeFormatter.ofPattern("yyyyMM"))
+                + ":" + roleId + userSuffix;
 
-        // 4. 原子自增
-        RAtomicLong counter = redissonClient.getAtomicLong(key);
-        long count = counter.incrementAndGet();
+        ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
+        long dayTtlMs = Math.max(1000L, TimeUnit.SECONDS.toMillis(
+                java.time.temporal.ChronoUnit.SECONDS.between(now,
+                        today.atStartOfDay(ZoneId.systemDefault()).plusDays(1))));
+        ZonedDateTime nextMonthStart = today.withDayOfMonth(1).plusMonths(1)
+                .atStartOfDay(ZoneId.systemDefault());
+        long monthTtlMs = Math.max(1000L, TimeUnit.SECONDS.toMillis(
+                java.time.temporal.ChronoUnit.SECONDS.between(now, nextMonthStart)));
 
-        // 5. 首次创建（计数==1）时设置过期到次日零点，避免键永久残留
-        if (count == 1L) {
-            counter.expire(Duration.ofSeconds(nextDayTtl()));
+        Long result;
+        try {
+            List<Object> keys = new ArrayList<>(2);
+            keys.add(dayKey);
+            keys.add(monthKey);
+            RScript script = redissonClient.getScript(StringCodec.INSTANCE);
+            result = script.eval(RScript.Mode.READ_WRITE, RESERVE_SCRIPT, RScript.ReturnType.INTEGER,
+                    keys, config.dailyLimit(), config.monthlyLimit(), dayTtlMs, monthTtlMs);
+        } catch (Exception e) {
+            throw new ServiceException("配额服务暂不可用，请稍后重试",
+                    HttpStatus.SERVICE_UNAVAILABLE.value());
         }
-
-        // 6. 超限拦截（code=403，全局异常处理器原样回传，前端降级文字）
-        if (count > dailyLimit) {
-            throw new ServiceException(resolveOverMsg(apiType),
-                    org.springframework.http.HttpStatus.FORBIDDEN.value());
+        if (result != null && result == 1L) {
+            throw new ServiceException(resolveDayOverMsg(apiType), HttpStatus.FORBIDDEN.value());
         }
+        if (result != null && result == 2L) {
+            throw new ServiceException(resolveMonthOverMsg(apiType), HttpStatus.FORBIDDEN.value());
+        }
+        return QuotaReservation.of(redissonClient, dayKey, config.dailyLimit() > 0,
+                monthKey, config.monthlyLimit() > 0);
     }
 
-    /** 按 API 类型给出超限文案 */
-    private String resolveOverMsg(String apiType) {
+    /** 按 API 类型给出日限超限文案 */
+    private String resolveDayOverMsg(String apiType) {
         if (API_TYPE_ASR.equals(apiType)) {
-            return MSG_ASR_OVER;
+            return MSG_ASR_OVER_DAY;
         }
         if (API_TYPE_RESUME.equals(apiType)) {
-            return MSG_RESUME_OVER;
+            return MSG_RESUME_OVER_DAY;
         }
-        return MSG_AI_OVER;
+        return MSG_AI_OVER_DAY;
     }
 
-    /** 距次日零点的剩余秒数 */
-    private long nextDayTtl() {
-        LocalDate today = LocalDate.now();
-        java.time.ZonedDateTime nextMidnight = today.atStartOfDay(ZoneId.systemDefault()).plusDays(1);
-        return ChronoUnit.SECONDS.between(java.time.ZonedDateTime.now(), nextMidnight);
+    /** 按 API 类型给出月限超限文案 */
+    private String resolveMonthOverMsg(String apiType) {
+        if (API_TYPE_ASR.equals(apiType)) {
+            return MSG_ASR_OVER_MONTH;
+        }
+        if (API_TYPE_RESUME.equals(apiType)) {
+            return MSG_RESUME_OVER_MONTH;
+        }
+        return MSG_AI_OVER_MONTH;
     }
 }

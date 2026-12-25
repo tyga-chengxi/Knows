@@ -1,13 +1,14 @@
 package com.ruoyi.knows.service;
 
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import com.ruoyi.knows.common.QuotaReservation;
+import com.ruoyi.knows.common.sse.SseStreamHandle;
 
 import java.util.Map;
 
 public interface AiService {
 
-    /** 流式生成AI回复，SSE事件：delta / done / error */
-    void chatStream(String sessionId, String userContent, SseEmitter emitter);
+    /** 流式生成AI回复，SSE事件：intent / delta / ping / done / error */
+    void chatStream(String sessionId, String userContent, SseStreamHandle handle, QuotaReservation reservation);
 
     /**
      * 面试复盘总结（方案A：每场面试仅一次，非流式同步调用）

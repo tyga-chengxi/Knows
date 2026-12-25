@@ -86,8 +86,11 @@ public class KnowsPromptTemplateServiceImpl extends ServiceImpl<KnowsPromptTempl
         if (db == null) {
             throw new ServiceException("模板不存在");
         }
-        // 归属校验以 DB 记录为准（防伪造请求体字段绕过）
+        // 归属校验以 DB 记录为准（防伪造请求体字段绕过）；显式传入新职业时同时校验新职业可管理
         requireManageableCareer(db.getCareerId());
+        if (template.getCareerId() != null) {
+            requireManageableCareer(template.getCareerId());
+        }
         // 未改动的唯一键字段用 DB 值兜底，避免空值参与唯一校验
         KnowsPromptTemplate check = new KnowsPromptTemplate();
         check.setTemplateId(template.getTemplateId());

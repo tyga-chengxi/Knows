@@ -31,7 +31,7 @@ public class KnowsInterviewerServiceImpl extends ServiceImpl<KnowsInterviewerMap
         this.careerMapper = careerMapper;
     }
 
-    /** 校验挂载职业存在 */
+    /** 校验挂载职业存在、启用且当前用户可使用 */
     private void checkCareer(Long careerId) {
         if (careerId == null) {
             throw new ServiceException("面试官必须关联职业");
@@ -39,6 +39,12 @@ public class KnowsInterviewerServiceImpl extends ServiceImpl<KnowsInterviewerMap
         KnowsCareer career = careerMapper.selectById(careerId);
         if (career == null) {
             throw new ServiceException("关联职业不存在");
+        }
+        if (!"0".equals(career.getStatus())) {
+            throw new ServiceException("关联职业已停用");
+        }
+        if (!OwnerAccess.canUse(career.getOwnerType(), career.getOwnerUserId())) {
+            throw new ServiceException("无权使用该职业");
         }
     }
 
@@ -79,7 +85,16 @@ public class KnowsInterviewerServiceImpl extends ServiceImpl<KnowsInterviewerMap
 
     @Override
     public KnowsInterviewer selectInterviewerById(Long id) {
-        return getById(id);
+        KnowsInterviewer interviewer = getById(id);
+        if (interviewer == null) {
+            return null;
+        }
+        // 可见性：管理员或公共或本人，否则拒绝
+        if (!OwnerAccess.isAdmin()
+                && !OwnerAccess.canUse(interviewer.getOwnerType(), interviewer.getOwnerUserId())) {
+            throw new ServiceException("无权访问该面试官");
+        }
+        return interviewer;
     }
 
     @Override

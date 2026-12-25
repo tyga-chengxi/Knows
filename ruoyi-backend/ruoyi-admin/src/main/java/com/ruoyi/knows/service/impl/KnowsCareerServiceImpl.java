@@ -106,8 +106,9 @@ public class KnowsCareerServiceImpl extends ServiceImpl<KnowsCareerMapper, Knows
         if(db==null) throw new ServiceException("职业不存在");
         //归属校验
         if (!OwnerAccess.canManage(db.getOwnerType(),db.getOwnerUserId())) throw new ServiceException("无权修改该职业");
-        knowsCareer.setCareerName(null);
-        knowsCareer.setCareerId(null);
+        // 归属字段不可经编辑转移（创建时定死）
+        knowsCareer.setOwnerType(null);
+        knowsCareer.setOwnerUserId(null);
 
         return baseMapper.updateById(knowsCareer);
     }

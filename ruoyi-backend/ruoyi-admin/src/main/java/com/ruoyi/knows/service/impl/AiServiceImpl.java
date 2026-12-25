@@ -5,6 +5,9 @@ import cn.hutool.cache.CacheUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.knows.common.KnowsIntent;
+import com.ruoyi.knows.common.QuotaReservation;
+import com.ruoyi.knows.common.sse.SseStreamHandle;
+import com.ruoyi.knows.common.sse.StreamDeltaFilter;
 import com.ruoyi.knows.domain.IntentResult;
 import com.ruoyi.knows.domain.KnowsChatRecord;
 import com.ruoyi.knows.domain.KnowsInterviewer;
@@ -27,18 +30,17 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -117,6 +119,8 @@ public class AiServiceImpl implements AiService {
     private final KnowsInterviewerMapper interviewerMapper;
     /** 意图路由（规则短路 + 模型分类 + 兜底） */
     private final IntentRouter intentRouter;
+    /** 正常完成轮次的事务写入器（同事务写 user + AI 两行） */
+    private final KnowsChatRoundWriter roundWriter;
 
     public AiServiceImpl(ChatModel chatModel,
                          IKnowsSessionService sessionService,
@@ -124,7 +128,8 @@ public class AiServiceImpl implements AiService {
                          HybridRetriever retriever,
                          KnowsPromptTemplateMapper templateMapper,
                          KnowsInterviewerMapper interviewerMapper,
-                         IntentRouter intentRouter) {
+                         IntentRouter intentRouter,
+                         KnowsChatRoundWriter roundWriter) {
         this.chatModel = chatModel;
         this.sessionService = sessionService;
         this.chatService = chatService;
@@ -132,14 +137,24 @@ public class AiServiceImpl implements AiService {
         this.templateMapper = templateMapper;
         this.interviewerMapper = interviewerMapper;
         this.intentRouter = intentRouter;
+        this.roundWriter = roundWriter;
     }
 
     @Override
-    public void chatStream(String sessionId, String userContent, SseEmitter emitter) {
+    public void chatStream(String sessionId, String userContent, SseStreamHandle handle, QuotaReservation reservation) {
+        AtomicBoolean externalStarted = new AtomicBoolean(false);
+        handle.onCancel(() -> {
+            if (!externalStarted.get()) {
+                reservation.release();
+            }
+        });
+        if (handle.isTerminal()) {
+            reservation.release();
+            return;
+        }
         try {
             // ① 会话获取：归属 + 进行中校验已由 Controller 在提交线程池前同步完成（此时有安全上下文）。
-            //    本方法运行在 aiSseExecutor 线程池线程中，ThreadLocal 安全上下文不传递，
-            //    validateActive/SecurityUtils 会抛"获取用户信息异常"，故此处仅取数据 + 判空兜底。
+            //    本方法运行在 aiSseExecutor 线程池线程中，不依赖 ThreadLocal 安全上下文。
             KnowsInterviewSession session = sessionService.getSession(sessionId);
             if (session == null) {
                 throw new ServiceException("会话不存在");
@@ -148,27 +163,30 @@ public class AiServiceImpl implements AiService {
             // ② 意图路由（规则短路 → 模型分类 → 兜底作答）；结果先下发，前端据此渲染意图徽标
             IntentResult intentResult = intentRouter.route(userContent);
             String intent = intentResult.intent();
-            sendEvent(emitter, "intent", Map.of(
+            if (!handle.sendEvent("intent", Map.of(
                     "intent", intent,
                     "source", intentResult.source(),
-                    "latencyMs", intentResult.latencyMs()));
+                    "latencyMs", intentResult.latencyMs()))) {
+                reservation.release();
+                return;
+            }
 
             // ③ 预算式历史截断（自最新整轮按字符预算动态纳入；闲聊已被 getPromptHistory 过滤）
             IKnowsChatService.PromptHistory ph = chatService.getPromptHistory(
                     sessionId, HISTORY_BUDGET_CHARS, HISTORY_MAX_ROUNDS);
             int round = resolveRound(ph.actualMaxRound(), intent);
 
-            // ④ 结束意图：0 次生成，直接结束会话（复用 CAS + 异步复盘），以 done{ended:true} 收尾
+            // ④ 结束意图：0 次生成、不扣配额、不写记录，仅 CAS 结束会话（复用异步复盘），以 done{ended:true} 收尾
             if (KnowsIntent.END.equals(intent)) {
-                saveUserRecord(sessionId, userContent, round, intent, intentResult.latencyMs());
+                reservation.release();
                 boolean ended = sessionService.endSessionBySystem(sessionId);
                 Map<String, Object> done = new HashMap<>();
                 done.put("recordId", 0L);
                 done.put("intent", intent);
                 done.put("ended", ended);
                 done.put("message", ended ? "已结束本次面试，正在生成复盘总结" : "本次面试已结束");
-                sendEvent(emitter, "done", done);
-                emitter.complete();
+                handle.sendEvent("done", done);
+                handle.complete();
                 return;
             }
 
@@ -176,6 +194,7 @@ public class AiServiceImpl implements AiService {
             String rolePrompt = buildRolePrompt(session);
 
             // ⑥ RAG召回（可选段，按会话归属过滤：公开 + 本人）；闲聊不检索，省一次 embedding + 向量查询
+            externalStarted.set(true);
             boolean needRag = !KnowsIntent.CHITCHAT.equals(intent);
             HybridRetriever.RetrievalResult retrieval = needRag
                     ? retriever.retrieve(userContent, session.getUserId(), session.getCareerId())
@@ -188,42 +207,59 @@ public class AiServiceImpl implements AiService {
             // ⑦ 完整Prompt：角色 → RAG → 历史 → 本轮意图约束 → 本次输入
             Prompt prompt = buildPrompt(rolePrompt, ragSnippet, ph.messages(), userContent,
                     intentConstraint(intent));
-
-            // ⑧ 先入库用户消息（带意图标签与分类耗时，供事后统计分类分布与开销）
-            saveUserRecord(sessionId, userContent, round, intent, intentResult.latencyMs());
+            if (handle.isTerminal()) {
+                return;
+            }
 
             // 仅「正常作答」产出本题评分：跳过/重问/提示/闲聊都不评分
             boolean allowScore = KnowsIntent.ANSWER.equals(intent);
 
             // 流式状态（主订阅内采集，禁止二次订阅冷流）
             StringBuilder fullAnswer = new StringBuilder(); // 完整答案（含评分块，供入库解析）
-            StringBuilder deltaBuffer = new StringBuilder(); // 流式过滤累计
-            boolean[] filtered = {false};                    // 是否已命中评分块分隔符
+            StreamDeltaFilter deltaFilter = new StreamDeltaFilter(); // 流式过滤状态机
             AtomicLong totalTokens = new AtomicLong(0);      // token 采集
 
             Flux<ChatResponse> flux = chatModel.stream(prompt);
-            flux.subscribe(
+            Disposable subscription = flux.subscribe(
                     response -> {
+                        if (handle.isTerminal()) {
+                            return;
+                        }
                         // token 采集：流式元素携带 usage 时记录（取最后一个非空）
                         Usage usage = response.getMetadata().getUsage();
                         if (usage != null && usage.getTotalTokens() != null) {
                             totalTokens.set(usage.getTotalTokens());
                         }
-
                         String text = response.getResult().getOutput().getText();
                         if (text != null && !text.isEmpty()) {
                             fullAnswer.append(text);
-                            sendDeltaWithFilter(emitter, text, deltaBuffer, filtered);
+                            String delta = deltaFilter.feed(text);
+                            if (!delta.isEmpty()) {
+                                handle.sendEvent("delta", Map.of("content", delta));
+                            }
                         }
                     },
                     error -> {
+                        if (handle.isTerminal()) {
+                            return;
+                        }
                         // 原始错误体仅截断脱敏写入 knows-ai 日志；前端只收结构化错误原因/traceId，不透传原始 body
                         String detail = AiStreamErrorSupport.describe(error);
-                        sendEvent(emitter, "error", AiStreamErrorSupport.errorPayload("AI生成异常: " + detail));
-                        emitter.complete();
+                        Map<String, Object> payload = new HashMap<>(
+                                AiStreamErrorSupport.errorPayload("AI生成异常: " + detail));
+                        payload.put("reason", "upstream_error");
+                        handle.sendEvent("error", payload);
+                        handle.complete();
                     },
                     () -> {
-                        // 完成：解析评分块（仅作答轮）→ 入库 → done 下发 recordId/评分/意图
+                        if (handle.isTerminal()) {
+                            return;
+                        }
+                        String tail = deltaFilter.finish();
+                        if (!tail.isEmpty()) {
+                            handle.sendEvent("delta", Map.of("content", tail));
+                        }
+                        // 完成：解析评分块（仅作答轮）→ 同事务写入 user+AI 两行 → done 下发 recordId/评分/意图
                         BigDecimal score = null;
                         String suggestion = null;
                         String full = fullAnswer.toString();
@@ -240,21 +276,40 @@ public class AiServiceImpl implements AiService {
                         Long refId = knowledge.isEmpty() ? null : (Long) knowledge.get(0).get("knowledgeId");
                         Integer hit = needRag ? (knowledge.isEmpty() ? 0 : 1) : null;
                         Integer tokenUsage = totalTokens.get() > 0 ? (int) totalTokens.get() : null;
-                        Long recordId = saveAiRecord(sessionId, body, round, intent, refId, score, suggestion,
-                                tokenUsage, retrieveMs, rerankMs, hit);
-
+                        Long recordId;
+                        try {
+                            recordId = roundWriter.writeRound(sessionId, round, intent, intentResult.latencyMs(),
+                                    userContent, body, score, suggestion, refId, tokenUsage,
+                                    retrieveMs, rerankMs, hit);
+                        } catch (Exception e) {
+                            log.warn("对话轮次入库失败 sessionId={}: {}", sessionId, e.getMessage());
+                            Map<String, Object> payload = new HashMap<>(
+                                    AiStreamErrorSupport.errorPayload("回复保存失败，请重试"));
+                            payload.put("reason", "persist_failed");
+                            handle.sendEvent("error", payload);
+                            handle.complete();
+                            return;
+                        }
                         Map<String, Object> done = new HashMap<>();
                         done.put("recordId", recordId == null ? 0L : recordId);
                         done.put("intent", intent);
                         done.put("questionScore", score);    // null 前端不展示评分
                         done.put("suggestion", suggestion);  // null 前端不展示建议
-                        sendEvent(emitter, "done", done);
-                        emitter.complete();
+                        handle.sendEvent("done", done);
+                        handle.complete();
                     }
             );
+            handle.attachDisposable(subscription);
         } catch (Exception e) {
-            sendEvent(emitter, "error", AiStreamErrorSupport.errorPayload("服务异常: " + e.getMessage()));
-            emitter.complete();
+            if (!externalStarted.get()) {
+                reservation.release();
+            }
+            log.warn("AI 流式处理异常 sessionId={}: {}", sessionId, e.getMessage());
+            Map<String, Object> payload = new HashMap<>(
+                    AiStreamErrorSupport.errorPayload("服务异常: " + e.getMessage()));
+            payload.put("reason", "server_error");
+            handle.sendEvent("error", payload);
+            handle.complete();
         }
     }
 
@@ -587,103 +642,4 @@ public class AiServiceImpl implements AiService {
         return new Prompt(List.of(new SystemMessage(full.toString())));
     }
 
-    /**
-     * 流式过滤：delta 只发正文
-     * 规则：
-     *   1. 未命中完整分隔符 → 本次 chunk 全文发出，但尾部若部分匹配分隔符前缀则保留缓冲等补全
-     *   2. 命中完整分隔符 → 只发本次 chunk 中位于分隔符之前的增量，分隔符及其后全部吞掉
-     *   3. 过滤态一旦进入，后续所有 chunk 全部吞掉，不再发 delta
-     */
-    private void sendDeltaWithFilter(SseEmitter emitter, String chunk,
-                                     StringBuilder deltaBuffer, boolean[] filtered) {
-        deltaBuffer.append(chunk);
-
-        if (!filtered[0]) {
-            int sepIdx = deltaBuffer.indexOf(ScoreBlockParser.SEPARATOR);
-            if (sepIdx >= 0) {
-                // 进入过滤态：只发本次 chunk 中位于分隔符之前的增量
-                filtered[0] = true;
-                int start = deltaBuffer.length() - chunk.length();
-                int end = Math.min(sepIdx, deltaBuffer.length());
-                if (end > start) {
-                    sendEvent(emitter, "delta", Map.of("content", deltaBuffer.substring(start, end)));
-                }
-                return;
-            }
-            // 未命中：保留分隔符前缀部分匹配的尾部，其余发出
-            int safeEnd = safeEmitLength(deltaBuffer);
-            int start = deltaBuffer.length() - chunk.length();
-            if (safeEnd > start) {
-                sendEvent(emitter, "delta", Map.of("content", deltaBuffer.substring(start, safeEnd)));
-            }
-        }
-        // 已进入过滤态：全部吞掉
-    }
-
-    /**
-     * 计算可安全发出的结束位置：末尾若与分隔符前缀部分匹配，保留这些字符等待下一 chunk 补全。
-     * 返回下标（不含），即 [0, safeEnd) 可安全发出。
-     */
-    private int safeEmitLength(StringBuilder buffer) {
-        String sep = ScoreBlockParser.SEPARATOR;
-        int bufLen = buffer.length();
-        for (int keep = 1; keep < sep.length(); keep++) {
-            if (bufLen - keep < 0) break;
-            String tail = buffer.substring(bufLen - keep);
-            if (sep.startsWith(tail)) {
-                return bufLen - keep;
-            }
-        }
-        return bufLen;
-    }
-
-    /** 用户消息入库（带意图标签与分类耗时），返回主键 recordId */
-    private Long saveUserRecord(String sessionId, String content, int round, String intent, long intentMs) {
-        KnowsChatRecord record = new KnowsChatRecord();
-        record.setSessionId(sessionId);
-        record.setSender("u");
-        record.setContent(content);
-        record.setContentType("0");
-        record.setRoundNum(round);
-        record.setIntent(intent);
-        record.setIntentMs((int) intentMs);
-        record.setCreatedAt(new Date());
-        return chatService.insertRecord(record);
-    }
-
-    /**
-     * AI 消息入库（含评分/建议/token 与检索指标），返回主键 recordId
-     * 检索指标挂在 AI 行：retrieveMs 检索耗时、rerankMs 重排耗时、hit 是否命中知识库
-     */
-    private Long saveAiRecord(String sessionId, String content, int round, String intent,
-                              Long knowledgeId, BigDecimal score, String suggestion, Integer tokenUsage,
-                              Integer retrieveMs, Integer rerankMs, Integer hit) {
-        KnowsChatRecord record = new KnowsChatRecord();
-        record.setSessionId(sessionId);
-        record.setSender("a");
-        record.setContent(content);
-        record.setContentType("0");
-        record.setKnowledgeRefId(knowledgeId);
-        record.setRoundNum(round);
-        record.setQuestionScore(score);
-        record.setSuggestion(suggestion);
-        record.setTokenUsage(tokenUsage);
-        record.setIntent(intent);
-        record.setRetrieveMs(retrieveMs);
-        record.setRerankMs(rerankMs);
-        record.setRetrievalHit(hit);
-        record.setCreatedAt(new Date());
-        return chatService.insertRecord(record);
-    }
-
-    /** SSE 事件发送（type 塞进 data payload，前端从 parsed.type 判断） */
-    private void sendEvent(SseEmitter emitter, String type, Map<String, Object> data) {
-        try {
-            Map<String, Object> payload = new HashMap<>(data);
-            payload.put("type", type);
-            emitter.send(SseEmitter.event().data(payload));
-        } catch (IOException | IllegalStateException e) {
-            // 连接断开忽略
-        }
-    }
 }

@@ -12,6 +12,7 @@ import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.knows.common.KnowsAsyncExecutorConfig;
 import com.ruoyi.knows.common.OwnerAccess;
 import com.ruoyi.knows.common.QuotaRateLimiter;
+import com.ruoyi.knows.common.QuotaReservation;
 import com.ruoyi.knows.domain.KnowsCareer;
 import com.ruoyi.knows.domain.KnowsResume;
 import com.ruoyi.knows.domain.KnowsResumeAnalysis;
@@ -50,14 +51,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 
 /**
- * 简历智能分析服务实现
- *
- * 关键约束：
- *   1. 分析在 aiSseExecutor 线程池执行，线程不继承安全上下文 ⇒ 异步任务只带 analysisId，
- *      任务内重新查库，禁止调用 SecurityUtils/OwnerAccess。
- *   2. 解析（慢 IO）与文件落盘在事务外，先落盘后落库；落库失败补删文件，避免孤儿文件。
- *   3. 行级归属：所有读写按 user_id = 当前用户过滤（新表不在 DataScopeInterceptor 的表集合内）。
- *
+ * 简历智能分析服务实现（关键约束：异步任务只带 analysisId 并重新查库、禁止安全上下文；
+ * 解析/落盘在事务外且落库失败补删文件；所有读写按 user_id 归属过滤，不在行级拦截表集合内）。
  * @author ruoyi
  */
 @Service
@@ -126,67 +121,68 @@ public class KnowsResumeServiceImpl extends ServiceImpl<KnowsResumeMapper, Knows
         }
 
         Long userId = SecurityUtils.getUserId();
-        // ① 配额（apiType=2 简历分析；roleId 定额度、userId 定计数）
-        quotaRateLimiter.check(OwnerAccess.currentRoleId(), userId, QuotaRateLimiter.API_TYPE_RESUME);
-
-        // ② 解析全文（慢 IO，事务外）；格式/扫描件问题直接抛用户可读错误，不落任何半成品
-        final String rawText;
+        // ① 配额预占（apiType=2 简历分析；本地失败或线程池拒绝归还，已发起模型调用保留）
+        QuotaReservation reservation = quotaRateLimiter.reserve(
+                OwnerAccess.currentRoleId(), userId, QuotaRateLimiter.API_TYPE_RESUME);
         try {
-            rawText = DocumentParser.parse(file);
-        } catch (IllegalArgumentException e) {
-            throw new ServiceException(e.getMessage());
-        } catch (Exception e) {
-            throw new ServiceException("简历解析失败: " + e.getMessage());
-        }
-        if (rawText == null || rawText.isBlank()) {
-            throw new ServiceException("简历内容为空，请确认文件内容后重试");
-        }
+            // ② 解析全文（慢 IO，事务外）；格式/扫描件问题直接抛用户可读错误，不落任何半成品
+            final String rawText;
+            try {
+                rawText = DocumentParser.parse(file);
+            } catch (IllegalArgumentException e) {
+                throw new ServiceException(e.getMessage());
+            } catch (Exception e) {
+                throw new ServiceException("简历解析失败: " + e.getMessage());
+            }
+            if (rawText == null || rawText.isBlank()) {
+                throw new ServiceException("简历内容为空，请确认文件内容后重试");
+            }
+            // ③ 原文件落私有目录（先落盘；落库失败补删并归还预占）
+            final String filePath = storeFile(file, ext);
+            // ④ 同一事务落库：简历 + 首次分析任务
+            final Long[] ids = new Long[2];
+            try {
+                transactionTemplate.executeWithoutResult(status -> {
+                    KnowsResume resume = new KnowsResume();
+                    resume.setUserId(userId);
+                    resume.setResumeName(displayName(resumeName, originalName));
+                    resume.setFileName(originalName == null ? "" : originalName);
+                    resume.setFilePath(filePath);
+                    resume.setFileType(ext);
+                    resume.setFileSize(file.getSize());
+                    resume.setRawText(rawText);
+                    resume.setTextLength(rawText.length());
+                    baseMapper.insert(resume);
+                    ids[0] = resume.getResumeId();
 
-        // ③ 原文件落私有目录（先落盘；落库失败补删）
-        String filePath = storeFile(file, ext);
-
-        // ④ 同一事务落库：简历 + 首次分析任务
-        final Long[] ids = new Long[2];
-        try {
-            transactionTemplate.executeWithoutResult(status -> {
-                KnowsResume resume = new KnowsResume();
-                resume.setUserId(userId);
-                resume.setResumeName(displayName(resumeName, originalName));
-                resume.setFileName(originalName == null ? "" : originalName);
-                resume.setFilePath(filePath);
-                resume.setFileType(ext);
-                resume.setFileSize(file.getSize());
-                resume.setRawText(rawText);
-                resume.setTextLength(rawText.length());
-                baseMapper.insert(resume);
-                ids[0] = resume.getResumeId();
-
-                KnowsResumeAnalysis analysis = new KnowsResumeAnalysis();
-                analysis.setResumeId(resume.getResumeId());
-                analysis.setUserId(userId);
-                analysis.setTargetCareerId(targetCareerId);
-                analysis.setTargetJd(StringUtils.isBlank(targetJd) ? null : targetJd.trim());
-                analysis.setStatus(ST_RUNNING);
-                analysis.setModelName(modelName);
-                analysisMapper.insert(analysis);
-                ids[1] = analysis.getAnalysisId();
-            });
+                    KnowsResumeAnalysis analysis = new KnowsResumeAnalysis();
+                    analysis.setResumeId(resume.getResumeId());
+                    analysis.setUserId(userId);
+                    analysis.setTargetCareerId(targetCareerId);
+                    analysis.setTargetJd(StringUtils.isBlank(targetJd) ? null : targetJd.trim());
+                    analysis.setStatus(ST_RUNNING);
+                    analysis.setModelName(modelName);
+                    analysisMapper.insert(analysis);
+                    ids[1] = analysis.getAnalysisId();
+                });
+            } catch (RuntimeException e) {
+                deleteQuietly(new File(storeRoot(), filePath));
+                throw e;
+            }
+            // ⑤ 提交异步分析（拒绝则置失败并归还预占，由前端「重新分析」重试）
+            submitAnalysis(ids[1], reservation);
+            return new UploadResult(ids[0], ids[1]);
         } catch (RuntimeException e) {
-            deleteQuietly(new File(storeRoot(), filePath));
+            reservation.release();
             throw e;
         }
-
-        // ⑤ 提交异步分析（线程池拒绝则置失败，由前端「重新分析」重试；不在请求线程同步跑，避免前端超时）
-        submitAnalysis(ids[1]);
-        return new UploadResult(ids[0], ids[1]);
     }
 
     @Override
     public Long reanalyze(Long resumeId, Long targetCareerId, String targetJd) {
         KnowsResume resume = requireOwnedResume(resumeId);
         Long userId = SecurityUtils.getUserId();
-        quotaRateLimiter.check(OwnerAccess.currentRoleId(), userId, QuotaRateLimiter.API_TYPE_RESUME);
-
+        QuotaReservation reservation = quotaRateLimiter.reserve(OwnerAccess.currentRoleId(), userId, QuotaRateLimiter.API_TYPE_RESUME);
         KnowsResumeAnalysis analysis = new KnowsResumeAnalysis();
         analysis.setResumeId(resume.getResumeId());
         analysis.setUserId(userId);
@@ -194,9 +190,13 @@ public class KnowsResumeServiceImpl extends ServiceImpl<KnowsResumeMapper, Knows
         analysis.setTargetJd(StringUtils.isBlank(targetJd) ? null : targetJd.trim());
         analysis.setStatus(ST_RUNNING);
         analysis.setModelName(modelName);
-        analysisMapper.insert(analysis);
-
-        submitAnalysis(analysis.getAnalysisId());
+        try {
+            analysisMapper.insert(analysis);
+        } catch (RuntimeException e) {
+            reservation.release();
+            throw e;
+        }
+        submitAnalysis(analysis.getAnalysisId(), reservation);
         return analysis.getAnalysisId();
     }
 
@@ -206,9 +206,7 @@ public class KnowsResumeServiceImpl extends ServiceImpl<KnowsResumeMapper, Knows
         if (!ST_FAILED.equals(analysis.getStatus())) {
             throw new ServiceException("仅失败的分析可重试");
         }
-        quotaRateLimiter.check(OwnerAccess.currentRoleId(), SecurityUtils.getUserId(),
-                QuotaRateLimiter.API_TYPE_RESUME);
-
+        QuotaReservation reservation = quotaRateLimiter.reserve(OwnerAccess.currentRoleId(), SecurityUtils.getUserId(), QuotaRateLimiter.API_TYPE_RESUME);
         // CAS 2→0：并发重复点击只有一次生效，避免重复调用大模型
         int updated = analysisMapper.update(null, new LambdaUpdateWrapper<KnowsResumeAnalysis>()
                 .eq(KnowsResumeAnalysis::getAnalysisId, analysisId)
@@ -217,18 +215,20 @@ public class KnowsResumeServiceImpl extends ServiceImpl<KnowsResumeMapper, Knows
                 .set(KnowsResumeAnalysis::getErrorMsg, null)
                 .set(KnowsResumeAnalysis::getUpdateTime, new Date()));
         if (updated == 0) {
+            reservation.release();
             throw new ServiceException("该分析正在重新生成，请稍候");
         }
-        submitAnalysis(analysisId);
+        submitAnalysis(analysisId, reservation);
     }
 
-    /** 提交异步分析任务；线程池拒绝时置失败态（可重试），不阻塞请求线程 */
-    private void submitAnalysis(Long analysisId) {
+    /** 提交异步分析任务；线程池拒绝时置失败态（可重试）并归还配额预占，不阻塞请求线程 */
+    private void submitAnalysis(Long analysisId, QuotaReservation reservation) {
         try {
             analysisExecutor.execute(() -> runAnalysisTask(analysisId));
         } catch (RejectedExecutionException e) {
             log.warn("简历分析任务被线程池拒绝 analysisId={}", analysisId);
             markFailed(analysisId, "分析服务繁忙，请稍后点击重新分析");
+            reservation.release();
         }
     }
 
