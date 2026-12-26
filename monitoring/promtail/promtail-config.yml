@@ -1,0 +1,65 @@
+# Knows M5 Promtail 日志采集配置
+# 同时兼容 LOG_FORMAT=json 结构化日志与既有 logback-spring.xml 文本日志，
+# 提取低基数 level/service 为流标签，并将高基数 traceId 写入 Loki 3.x structured_metadata。
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /var/lib/promtail/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+    batchwait: 1s
+    batchsize: 1048576
+
+scrape_configs:
+  - job_name: knows-app-logs
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: knows-app
+          env: production
+          __path__: /var/log/knows/*.log
+    pipeline_stages:
+      # 合并 Java 异常多行堆栈：以 JSON 左花括号或标准时间戳开头的行视为新日志事件
+      - multiline:
+          firstline: '^(\{|"\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})'
+          max_wait_time: 3s
+          max_lines: 128
+
+      # 优先解析 JSON 格式（LOG_FORMAT=json）；非 JSON 文本行将被自动跳过不报错
+      - json:
+          expressions:
+            json_level: level
+            json_trace_id: traceId
+            json_service: service
+            json_logger: logger
+
+      # 兼容默认文本格式：yyyy-MM-dd HH:mm:ss.SSS [thread] LEVEL logger traceId=xxx - msg
+      - regex:
+          expression: '^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3}\s+\[[^\]]+\]\s+(?P<text_level>TRACE|DEBUG|INFO|WARN|ERROR)\s+(?P<text_logger>\S+)\s+traceId=(?P<text_trace_id>[^\s-]*)\s+-\s+'
+
+      # 统一归一化 level / traceId / service 字段
+      - template:
+          source: level
+          template: '{{ if .json_level }}{{ ToUpper .json_level }}{{ else if .text_level }}{{ ToUpper .text_level }}{{ else }}INFO{{ end }}'
+
+      - template:
+          source: traceId
+          template: '{{ if .json_trace_id }}{{ .json_trace_id }}{{ else }}{{ .text_trace_id }}{{ end }}'
+
+      - template:
+          source: service
+          template: '{{ if .json_service }}{{ .json_service }}{{ else }}knows-app{{ end }}'
+
+      # 仅将低基数字段提升为 Loki 标签，避免基数爆炸
+      - labels:
+          level:
+          service:
+
+      # 高基数 traceId 落入 structured_metadata，支持 LogQL `| traceId="xxx"` 高效检索
+      - structured_metadata:
+          traceId:

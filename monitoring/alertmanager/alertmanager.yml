@@ -1,0 +1,76 @@
+# Knows M5 Alertmanager 路由与通知模板（零明文密钥）
+# 生产上线前请通过外部 Secret / 模板渲染替换占位地址与 SMTP 授权码，严禁将真实 Webhook Token 或授权码提交进仓库。
+
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: "smtp.qq.com:587"
+  smtp_from: "knows-alerts@example.com"
+  smtp_auth_username: "<__CHANGE_ME__>"
+  smtp_auth_password: "<__CHANGE_ME__>"
+  smtp_require_tls: true
+
+route:
+  receiver: "knows-default-webhook"
+  group_by: ["alertname", "severity", "category"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # 心跳 Watchdog 独立路由，避免刷屏业务告警群；接入外部 Dead-Man's-Switch 时替换 receiver 配置即可
+    - matchers:
+        - alertname="KnowsWatchdogHeartbeat"
+      receiver: "knows-heartbeat-null"
+      group_wait: 10s
+      group_interval: 5m
+      repeat_interval: 15m
+
+    # 严重级别告警走 Webhook + 邮件双通道
+    - matchers:
+        - severity="critical"
+      receiver: "knows-critical-multi"
+      group_wait: 10s
+      group_interval: 2m
+      repeat_interval: 1h
+
+    # 预警级别走默认 Webhook
+    - matchers:
+        - severity="warning"
+      receiver: "knows-default-webhook"
+      repeat_interval: 4h
+
+inhibit_rules:
+  # 同告警名存在 critical 时抑制 warning
+  - source_matchers:
+      - severity="critical"
+    target_matchers:
+      - severity="warning"
+    equal: ["alertname", "category"]
+
+  # 底层核心依赖（MySQL / Redis Core）宕机时抑制上层队列与 Outbox 次生告警
+  - source_matchers:
+      - alertname=~"KnowsMysqlDown|KnowsRedisCoreDown"
+    target_matchers:
+      - category=~"queue|outbox|ratelimit"
+
+receivers:
+  - name: "knows-default-webhook"
+    webhook_configs:
+      # 生产替换为飞书/钉钉/企微或自建 Webhook 接收端（勿在 git 中写入含真实签名 Token 的 URL）
+      - url: "http://127.0.0.1:18080/alertmanager/webhook-placeholder"
+        send_resolved: true
+        max_alerts: 20
+
+  - name: "knows-critical-multi"
+    webhook_configs:
+      - url: "http://127.0.0.1:18080/alertmanager/critical-webhook-placeholder"
+        send_resolved: true
+        max_alerts: 20
+    email_configs:
+      # 启用前需在 global.smtp_* 注入真实发件账号与授权码，并替换收件人
+      - to: "oncall@example.com"
+        send_resolved: true
+        headers:
+          Subject: "[Knows Critical] {{ .GroupLabels.alertname }} ({{ .Status }})"
+
+  - name: "knows-heartbeat-null"
+    # 默认静默吸收 Watchdog；如需外部心跳监控（如 Healthchecks/PagerDuty），在此添加 webhook_configs

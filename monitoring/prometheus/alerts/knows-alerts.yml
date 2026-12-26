@@ -1,0 +1,335 @@
+# Knows M5 Prometheus 告警规则
+# 指标名严格对齐 KnowsMetrics 常量（Micrometer -> Prometheus 自动转下划线与 _total/_seconds 后缀）。
+
+groups:
+  - name: knows-dependency-availability
+    interval: 15s
+    rules:
+      - alert: KnowsApiDown
+        expr: up{job="knows-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: dependency
+        annotations:
+          summary: "Knows API 实例不可用"
+          description: "Prometheus 连续 1 分钟无法抓取 knows-api ({{ $labels.instance }}) 的 /actuator/prometheus 端点。"
+
+      - alert: KnowsWorkerDown
+        expr: up{job="knows-worker"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: dependency
+        annotations:
+          summary: "Knows Worker 实例不可用"
+          description: "Prometheus 连续 1 分钟无法抓取 knows-worker ({{ $labels.instance }})，异步队列消费与定时任务已中断。"
+
+      - alert: KnowsMysqlDown
+        expr: up{job="mysql"} == 0 or mysql_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: dependency
+        annotations:
+          summary: "MySQL 数据库不可用"
+          description: "MySQL Exporter 或数据库探活失败已持续 1 分钟 ({{ $labels.instance }})。"
+
+      - alert: KnowsRedisCoreDown
+        expr: up{job="redis-core"} == 0 or redis_up{job="redis-core"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: dependency
+        annotations:
+          summary: "Redis Core（队列/限流/会话）不可用"
+          description: "redis-core 实例探活失败已持续 1 分钟，将直接影响任务队列与分布式限流。"
+
+      - alert: KnowsRedisCacheDown
+        expr: up{job="redis-cache"} == 0 or redis_up{job="redis-cache"} == 0
+        for: 1m
+        labels:
+          severity: warning
+          category: dependency
+        annotations:
+          summary: "Redis Cache 实例不可用"
+          description: "redis-cache 探活失败已持续 1 分钟，缓存命中率将归零并回源数据库。"
+
+      - alert: KnowsMinioDown
+        expr: up{job="minio"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          category: dependency
+        annotations:
+          summary: "MinIO 对象存储不可用"
+          description: "MinIO 指标采集失败已持续 2 分钟，简历上传、知识原文与 Word 归档受影响。"
+
+      - alert: KnowsQdrantDown
+        expr: up{job="qdrant"} == 0
+        for: 2m
+        labels:
+          severity: warning
+          category: dependency
+        annotations:
+          summary: "Qdrant 向量库不可用"
+          description: "Qdrant 探活失败已持续 2 分钟，RAG 将自动降级至关键词路径。"
+
+  - name: knows-redis-health
+    interval: 30s
+    rules:
+      - alert: KnowsRedisCoreEviction
+        expr: increase(redis_evicted_keys_total{job="redis-core"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          category: redis
+        annotations:
+          summary: "Redis Core 发生键淘汰（违反 noeviction 约束）"
+          description: "redis-core 在近 5 分钟内淘汰了 {{ $value | printf \"%.0f\" }} 个键，请立即检查 maxmemory 与 Stream/锁内存占用。"
+
+      - alert: KnowsRedisCacheHighEviction
+        expr: rate(redis_evicted_keys_total{job="redis-cache"}[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+          category: redis
+        annotations:
+          summary: "Redis Cache 淘汰速率偏高"
+          description: "redis-cache 键淘汰速率持续高于 10 keys/s（当前 {{ $value | printf \"%.1f\" }}/s），建议扩容内存或调优 TTL。"
+
+      - alert: KnowsRedisMemoryHigh
+        expr: redis_memory_max_bytes > 0 and (redis_memory_used_bytes / redis_memory_max_bytes) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          category: redis
+        annotations:
+          summary: "Redis 内存使用率超过 85% ({{ $labels.job }})"
+          description: "{{ $labels.job }} 内存使用率已达 {{ $value | humanizePercentage }}。"
+
+  - name: knows-queue-outbox-dlq
+    interval: 30s
+    rules:
+      - alert: KnowsQueueStreamPendingBacklog
+        expr: knows_queue_stream_pending > 100
+        for: 5m
+        labels:
+          severity: warning
+          category: queue
+        annotations:
+          summary: "Redis Stream Pending 积压过高 ({{ $labels.stream }})"
+          description: "队列 {{ $labels.stream }} 未确认 Pending 消息数达 {{ $value | printf \"%.0f\" }}，请检查 Worker 消费耗时或异常。"
+
+      - alert: KnowsQueueStreamLengthHigh
+        expr: knows_queue_stream_length{stream!~".*dlq.*"} > 500
+        for: 5m
+        labels:
+          severity: warning
+          category: queue
+        annotations:
+          summary: "业务任务队列长度过高 ({{ $labels.stream }})"
+          description: "队列 {{ $labels.stream }} 当前长度 {{ $value | printf \"%.0f\" }} 超过阈值 500。"
+
+      - alert: KnowsQueueDlqNonEmpty
+        expr: knows_queue_stream_length{stream=~".*dlq.*"} > 0
+        for: 2m
+        labels:
+          severity: critical
+          category: queue
+        annotations:
+          summary: "死信队列（DLQ）出现未处理消息 ({{ $labels.stream }})"
+          description: "死信队列 {{ $labels.stream }} 当前堆积 {{ $value | printf \"%.0f\" }} 条任务，需人工排查失败原因并重放。"
+
+      - alert: KnowsQueueTaskFailureSpike
+        expr: sum by (stream) (increase(knows_queue_tasks_total{outcome=~"failed|dlq|dead_letter"}[10m])) >= 5
+        for: 2m
+        labels:
+          severity: warning
+          category: queue
+        annotations:
+          summary: "异步任务失败/进 DLQ 次数激增 ({{ $labels.stream }})"
+          description: "队列 {{ $labels.stream }} 近 10 分钟内有 {{ $value | printf \"%.0f\" }} 次任务失败或落入 DLQ。"
+
+      - alert: KnowsOutboxPendingBacklog
+        expr: knows_queue_outbox_pending > 50
+        for: 3m
+        labels:
+          severity: warning
+          category: outbox
+        annotations:
+          summary: "Outbox 事务发件箱滞留预警"
+          description: "knows_task_outbox 待派发记录数为 {{ $value | printf \"%.0f\" }}，请检查 Outbox 扫描任务与 redis-core 写入链路。"
+
+      - alert: KnowsOutboxPendingCritical
+        expr: knows_queue_outbox_pending > 200
+        for: 5m
+        labels:
+          severity: critical
+          category: outbox
+        annotations:
+          summary: "Outbox 事务发件箱严重滞留"
+          description: "knows_task_outbox 连续 5 分钟积压超过 200 条（当前 {{ $value | printf \"%.0f\" }}），异步任务已明显延迟。"
+
+  - name: knows-ai-cost-and-circuit-breaker
+    interval: 30s
+    rules:
+      - alert: KnowsAiCircuitBreakerOpen
+        expr: knows_ai_circuit_state > 0
+        for: 1m
+        labels:
+          severity: critical
+          category: ai
+        annotations:
+          summary: "AI Gateway 熔断器触发 ({{ $labels.provider }})"
+          description: "AI 供应商 {{ $labels.provider }} 熔断器状态值为 {{ $value }}（0=CLOSED, >0=HALF_OPEN/OPEN），已触发保护或回退。"
+
+      - alert: KnowsAiFallbackSpike
+        expr: sum(increase(knows_ai_fallback_total[10m])) >= 5
+        for: 2m
+        labels:
+          severity: warning
+          category: ai
+        annotations:
+          summary: "AI 主通道频繁回退至备用供应商"
+          description: "近 10 分钟内发生 {{ $value | printf \"%.0f\" }} 次 AI 供应商回退，请检查主通道 DashScope 可用性与延迟。"
+
+      - alert: KnowsAiErrorRateHigh
+        expr: |
+          (
+            sum(rate(knows_ai_requests_total{outcome!="success"}[5m]))
+            /
+            clamp_min(sum(rate(knows_ai_requests_total[5m])), 1e-6)
+          ) > 0.10
+          and sum(rate(knows_ai_requests_total[5m])) > 0.05
+        for: 3m
+        labels:
+          severity: critical
+          category: ai
+        annotations:
+          summary: "AI 调用失败率超过 10%"
+          description: "近 5 分钟 AI Gateway 非成功请求占比达 {{ $value | humanizePercentage }}。"
+
+      - alert: KnowsAiCostHourlyBurnHigh
+        expr: (sum(increase(knows_ai_cost_micros_total[1h])) / 1000000) > 10
+        for: 5m
+        labels:
+          severity: warning
+          category: ai-cost
+        annotations:
+          summary: "AI 近 1 小时消耗费用超出预警线"
+          description: "近 1 小时 AI 预估成本已达 ¥{{ $value | printf \"%.2f\" }}（阈值 ¥10.00/h），请核查是否有刷量或异常重试。"
+
+      - alert: KnowsAiTtftSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(knows_ai_ttft_seconds_bucket[5m]))) > 5
+        for: 5m
+        labels:
+          severity: warning
+          category: ai
+        annotations:
+          summary: "AI 流式首字延迟（TTFT）P95 超过 5 秒"
+          description: "近 5 分钟 AI TTFT P95 为 {{ $value | printf \"%.2f\" }}s，用户对话体感明显变慢。"
+
+  - name: knows-rag-quality-and-security
+    interval: 30s
+    rules:
+      - alert: KnowsRagDegradedSpike
+        expr: sum(increase(knows_rag_degraded_total[10m])) >= 5
+        for: 2m
+        labels:
+          severity: warning
+          category: rag
+        annotations:
+          summary: "RAG 检索降级次数异常升高"
+          description: "近 10 分钟内发生 {{ $value | printf \"%.0f\" }} 次 RAG 降级（Qdrant/Embedding/Rerank 异常回落）。"
+
+      - alert: KnowsRagVisibilityFilteredAlert
+        expr: sum(increase(knows_rag_visibility_filtered_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          category: rag-security
+        annotations:
+          summary: "RAG 越权可见性兜底过滤触发（零容忍安全告警）"
+          description: "近 5 分钟 RAG 后置可见性防线拦截了 {{ $value | printf \"%.0f\" }} 条非公开且非本人分片，请立即排查前置检索过滤条件！"
+
+      - alert: KnowsRagRetrieveLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(knows_rag_retrieve_duration_seconds_bucket[5m]))) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          category: rag
+        annotations:
+          summary: "RAG 检索 P95 耗时超过 500ms"
+          description: "近 5 分钟 RAG 检索 P95 耗时为 {{ $value | printf \"%.3f\" }}s，请检查 Qdrant 与重排通道延迟。"
+
+  - name: knows-api-and-ratelimit
+    interval: 15s
+    rules:
+      - alert: KnowsApi5xxErrorRateHigh
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{job="knows-api",status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_server_requests_seconds_count{job="knows-api"}[5m])), 1e-6)
+          ) > 0.02
+          and sum(rate(http_server_requests_seconds_count{job="knows-api"}[5m])) > 0.1
+        for: 3m
+        labels:
+          severity: critical
+          category: api
+        annotations:
+          summary: "Knows API 5xx 错误率超过 2%"
+          description: "knows-api 近 5 分钟 HTTP 5xx 占比达到 {{ $value | humanizePercentage }}，请结合 Loki ERROR 日志与 traceId 定位。"
+
+      - alert: KnowsRateLimitRejectedSpike
+        expr: sum by (rule) (increase(knows_ratelimit_requests_total{outcome="rejected"}[5m])) > 50
+        for: 2m
+        labels:
+          severity: warning
+          category: ratelimit
+        annotations:
+          summary: "分布式限流拦截激增 (rule={{ $labels.rule }})"
+          description: "限流规则 {{ $labels.rule }} 近 5 分钟已拦截 {{ $value | printf \"%.0f\" }} 次请求（429 RATE_LIMITED），请核查异常流量或阈值设置。"
+
+  - name: knows-disk-and-heartbeat
+    interval: 30s
+    rules:
+      - alert: KnowsDiskSpaceLow
+        expr: (disk_free_bytes / clamp_min(disk_total_bytes, 1)) < 0.15
+        for: 5m
+        labels:
+          severity: warning
+          category: disk
+        annotations:
+          summary: "应用宿主机磁盘可用空间低于 15% ({{ $labels.job }})"
+          description: "{{ $labels.job }} ({{ $labels.instance }}) 磁盘剩余可用比例为 {{ $value | humanizePercentage }}，请及时清理日志或扩容。"
+
+      - alert: KnowsDiskSpaceCritical
+        expr: (disk_free_bytes / clamp_min(disk_total_bytes, 1)) < 0.08
+        for: 3m
+        labels:
+          severity: critical
+          category: disk
+        annotations:
+          summary: "应用宿主机磁盘可用空间严重不足 (<8%, {{ $labels.job }})"
+          description: "{{ $labels.job }} ({{ $labels.instance }}) 磁盘剩余可用比例仅 {{ $value | humanizePercentage }}。"
+
+      - alert: KnowsMinioStorageLow
+        expr: (minio_cluster_capacity_usable_free_bytes / clamp_min(minio_cluster_capacity_usable_total_bytes, 1)) < 0.15
+        for: 10m
+        labels:
+          severity: warning
+          category: disk
+        annotations:
+          summary: "MinIO 对象存储剩余容量低于 15%"
+          description: "MinIO 集群可用空间比例已降至 {{ $value | humanizePercentage }}，请检查 bucket 生命周期与容量规划。"
+
+      - alert: KnowsWatchdogHeartbeat
+        expr: vector(1)
+        labels:
+          severity: none
+          category: heartbeat
+        annotations:
+          summary: "Knows 监控告警链路心跳（Watchdog）"
+          description: "常驻心跳告警，用于验证 Prometheus -> Alertmanager 评估与路由链路持续存活。"

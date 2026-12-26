@@ -1,0 +1,91 @@
+# Knows M5 Prometheus 采集配置
+# 抓取内网 Actuator (api:9090 / worker:9090)、MySQL/Redis Exporters、MinIO、Qdrant 及自监控目标。
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+  external_labels:
+    project: knows
+    env: production
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - "alertmanager:9093"
+
+rule_files:
+  - "/etc/prometheus/alerts/*.yml"
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "alertmanager"
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  - job_name: "loki"
+    static_configs:
+      - targets: ["loki:3100"]
+
+  - job_name: "knows-api"
+    metrics_path: "/actuator/prometheus"
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["api:9090"]
+        labels:
+          service: "knows-api"
+          role: "api"
+
+  - job_name: "knows-worker"
+    metrics_path: "/actuator/prometheus"
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["worker:9090"]
+        labels:
+          service: "knows-worker"
+          role: "worker"
+
+  - job_name: "mysql"
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["mysql-exporter:9104"]
+        labels:
+          service: "mysql"
+
+  - job_name: "redis-cache"
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["redis-cache-exporter:9121"]
+        labels:
+          service: "redis-cache"
+          redis_role: "cache"
+
+  - job_name: "redis-core"
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["redis-core-exporter:9121"]
+        labels:
+          service: "redis-core"
+          redis_role: "core"
+
+  # MinIO 内网采集需在 MinIO 侧设置 MINIO_PROMETHEUS_AUTH_TYPE=public，或替换为 bearer_token_file
+  - job_name: "minio"
+    metrics_path: "/minio/v2/metrics/cluster"
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["minio:9000"]
+        labels:
+          service: "minio"
+
+  # Qdrant 开启 QDRANT_API_KEY 鉴权时需在生产环境补挂 authorization/credentials_file
+  - job_name: "qdrant"
+    metrics_path: "/metrics"
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["qdrant:6333"]
+        labels:
+          service: "qdrant"
