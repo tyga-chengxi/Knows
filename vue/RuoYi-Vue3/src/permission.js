@@ -2,7 +2,7 @@ import router from './router'
 import { ElMessage } from 'element-plus'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
-import { getToken } from '@/utils/auth'
+import { getEffectiveToken } from '@/knows-core/authSession'
 import { isHttp, isPathMatch } from '@/utils/validate'
 import { isRelogin } from '@/utils/request'
 import { buildLoginRedirect, normalizeSafeRedirect, resolveAuthorizedTarget } from '@/utils/routeGuard'
@@ -47,7 +47,18 @@ const buildTargetLoginRedirect = (fullPath) => {
 
 router.beforeEach(async (to, from) => {
   NProgress.start()
-  if (getToken()) {
+  let hasToken = Boolean(getEffectiveToken())
+  if (!hasToken && !isWhiteList(to.path)) {
+    try {
+      // 内存 Access Token 缺失（如页面刷新）时尝试一次静默单飞刷新（存在 HttpOnly Refresh Cookie 即自动续期）
+      await useUserStore().refreshAuthSession()
+      hasToken = Boolean(getEffectiveToken())
+    } catch {
+      hasToken = false
+    }
+  }
+  if (hasToken) {
+    useUserStore().bindAuthSync()
     to.meta.title && useSettingsStore().setTitle(to.meta.title)
     const isLock = useLockStore().isLock
     if (isLoginPath(to.path)) {

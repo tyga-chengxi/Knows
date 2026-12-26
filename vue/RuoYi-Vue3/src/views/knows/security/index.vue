@@ -73,9 +73,14 @@
 
 <script setup name="KnowsAccountSecurity">
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { API_ENDPOINTS, buildApiPath } from '@knows/contracts/api-paths'
 import { getErrorMessage } from '@knows/contracts/errors'
-import request from '@/utils/request'
+import {
+  listAuthSessions,
+  revokeSingleAuthSession,
+  revokeAllAuthSessions,
+  sendSmsCode,
+  bindPhone,
+} from '@/api/knows/auth'
 import { parseTime } from '@/utils/ruoyi'
 import useUserStore from '@/store/modules/user'
 
@@ -107,11 +112,11 @@ const loginEntry = () => (route.path.startsWith('/app') ? '/app/login' : '/login
 async function loadSessions() {
   loading.value = true
   try {
-    const res = await request({ url: API_ENDPOINTS.listAuthSessions.path, method: 'get' })
+    const res = await listAuthSessions()
     const raw = res?.data ?? res
     sessions.value = Array.isArray(raw) ? raw : (raw?.sessions || raw?.rows || [])
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '获取活跃设备失败'))
+    ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || '获取活跃设备失败'))
   } finally {
     loading.value = false
   }
@@ -122,7 +127,7 @@ async function handleRevokeOne(row) {
   if (!ok) return
   revokingId.value = row.sessionId
   try {
-    await request({ url: buildApiPath(API_ENDPOINTS.revokeSingleAuthSession.path, { sessionId: row.sessionId }), method: 'delete' })
+    await revokeSingleAuthSession(row.sessionId)
     ElMessage.success('设备已下线')
     if (row.current) {
       await userStore.logOut()
@@ -130,7 +135,7 @@ async function handleRevokeOne(row) {
     }
     await loadSessions()
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '下线设备失败'))
+    ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || '下线设备失败'))
   } finally {
     revokingId.value = ''
   }
@@ -141,12 +146,12 @@ async function handleRevokeAll() {
   if (!ok) return
   revokingAll.value = true
   try {
-    await request({ url: API_ENDPOINTS.revokeAllAuthSessions.path, method: 'post' })
+    await revokeAllAuthSessions()
     ElMessage.success('已全部下线，请重新登录')
     await userStore.logOut()
     router.replace(loginEntry())
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '全部下线失败'))
+    ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || '全部下线失败'))
   } finally {
     revokingAll.value = false
   }
@@ -156,7 +161,7 @@ async function handleSendSms() {
   if (!PHONE_RE.test(bindForm.phone)) return ElMessage.warning('请先输入有效的 11 位手机号')
   sendingSms.value = true
   try {
-    await request({ url: API_ENDPOINTS.sendSmsCode.path, method: 'post', data: { phone: bindForm.phone, scene: 'bind' } })
+    await sendSmsCode({ phone: bindForm.phone, scene: 'bind' })
     ElMessage.success('验证码已发送，请注意查收')
     countdown.value = 60
     smsTimer = setInterval(() => {
@@ -166,7 +171,7 @@ async function handleSendSms() {
       }
     }, 1000)
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '验证码发送失败'))
+    ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || '验证码发送失败'))
   } finally {
     sendingSms.value = false
   }
@@ -177,11 +182,11 @@ async function handleBindPhone() {
   if (!valid) return
   binding.value = true
   try {
-    await request({ url: API_ENDPOINTS.bindPhone.path, method: 'post', data: { phone: bindForm.phone, code: bindForm.code } })
+    await bindPhone({ phone: bindForm.phone, code: bindForm.code, scene: 'bind' })
     ElMessage.success('手机号绑定成功')
     bindForm.code = ''
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '手机号绑定失败'))
+    ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || '手机号绑定失败'))
   } finally {
     binding.value = false
   }

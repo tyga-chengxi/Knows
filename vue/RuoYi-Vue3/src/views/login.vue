@@ -120,12 +120,9 @@
 
 <script setup>
 import { getCodeImg } from "@/api/login"
+import { sendSmsCode, loginByPhoneCode } from "@/api/knows/auth"
 import { ElMessage } from "element-plus"
-import { API_ENDPOINTS } from "@knows/contracts/api-paths"
 import { getErrorMessage } from "@knows/contracts/errors"
-import request from "@/utils/request"
-import { setToken } from "@/utils/auth"
-import useLockStore from '@/store/modules/lock'
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import { buildPostLoginTarget } from "@/utils/routeGuard"
@@ -238,12 +235,7 @@ async function handleSendSms() {
   }
   smsSending.value = true
   try {
-    await request({
-      url: API_ENDPOINTS.sendSmsCode.path,
-      method: "post",
-      headers: { isToken: false },
-      data: { phone: phoneForm.value.phone, scene: "login" }
-    })
+    await sendSmsCode({ phone: phoneForm.value.phone, scene: "login" })
     ElMessage.success("验证码已发送")
     smsCountdown.value = 60
     smsTimer = setInterval(() => {
@@ -254,7 +246,7 @@ async function handleSendSms() {
       }
     }, 1000)
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || "验证码发送失败"))
+    ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || "验证码发送失败"))
   } finally {
     smsSending.value = false
   }
@@ -265,23 +257,20 @@ function handlePhoneLogin() {
     if (!valid) return
     phoneLoading.value = true
     try {
-      const res = await request({
-        url: API_ENDPOINTS.loginByPhoneCode.path,
-        method: "post",
-        headers: { isToken: false },
-        data: { phone: phoneForm.value.phone, code: phoneForm.value.code, clientType: "admin" }
+      const res = await loginByPhoneCode({
+        phone: phoneForm.value.phone,
+        code: phoneForm.value.code,
+        clientType: "admin"
       })
       const payload = res?.data ?? res
-      const token = payload?.accessToken || payload?.token
-      if (!token) {
+      if (!payload?.accessToken) {
         ElMessage.error("登录响应缺少有效令牌")
         return
       }
-      setToken(token)
-      useLockStore().unlockScreen()
+      userStore.applyAuthSession({ ...payload, clientType: payload.clientType || "admin" })
       router.push(buildPostLoginTarget(redirect.value, route.query))
     } catch (err) {
-      ElMessage.error(getErrorMessage(err?.code, err?.message || "手机号登录失败"))
+      ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || "手机号登录失败"))
     } finally {
       phoneLoading.value = false
     }

@@ -52,15 +52,14 @@
 
 <script setup name="ConsumerLogin">
 import { ElMessage } from 'element-plus'
-import { API_ENDPOINTS } from '@knows/contracts/api-paths'
 import { getErrorMessage } from '@knows/contracts/errors'
-import request from '@/utils/request'
-import { setToken } from '@/utils/auth'
+import { sendSmsCode, loginByPhoneCode, loginByPassword } from '@/api/knows/auth'
 import { buildPostLoginTarget } from '@/utils/routeGuard'
-import useLockStore from '@/store/modules/lock'
+import useUserStore from '@/store/modules/user'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 
 const activeTab = ref('phone')
 const sendingSms = ref(false)
@@ -84,10 +83,8 @@ const pwdRules = {
 
 function finishLogin(res) {
   const payload = res?.data ?? res
-  const token = payload?.accessToken || payload?.token
-  if (!token) return ElMessage.error('登录响应缺少有效令牌，请重试')
-  setToken(token)
-  useLockStore().unlockScreen()
+  if (!payload?.accessToken) return ElMessage.error('登录响应缺少有效令牌，请重试')
+  userStore.applyAuthSession({ ...payload, clientType: payload.clientType || 'web' })
   router.replace(buildPostLoginTarget(route.query?.redirect, route.query, '/app/start'))
 }
 
@@ -95,7 +92,7 @@ async function handleSendSms() {
   if (!PHONE_RE.test(phoneForm.phone)) return ElMessage.warning('请先输入有效的 11 位手机号')
   sendingSms.value = true
   try {
-    await request({ url: API_ENDPOINTS.sendSmsCode.path, method: 'post', headers: { isToken: false }, data: { phone: phoneForm.phone, scene: 'login' } })
+    await sendSmsCode({ phone: phoneForm.phone, scene: 'login' })
     ElMessage.success('验证码已发送')
     countdown.value = 60
     smsTimer = setInterval(() => {
@@ -105,7 +102,7 @@ async function handleSendSms() {
       }
     }, 1000)
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '验证码发送失败'))
+    ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || '验证码发送失败'))
   } finally {
     sendingSms.value = false
   }
@@ -115,15 +112,10 @@ async function handlePhoneLogin() {
   if (!(await phoneFormRef.value?.validate().catch(() => false))) return
   submitting.value = true
   try {
-    const res = await request({
-      url: API_ENDPOINTS.loginByPhoneCode.path,
-      method: 'post',
-      headers: { isToken: false },
-      data: { phone: phoneForm.phone, code: phoneForm.code, clientType: 'web' }
-    })
+    const res = await loginByPhoneCode({ phone: phoneForm.phone, code: phoneForm.code, clientType: 'web' })
     finishLogin(res)
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '手机号登录失败'))
+    ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || '手机号登录失败'))
   } finally {
     submitting.value = false
   }
@@ -133,15 +125,15 @@ async function handlePasswordLogin() {
   if (!(await pwdFormRef.value?.validate().catch(() => false))) return
   submitting.value = true
   try {
-    const res = await request({
-      url: API_ENDPOINTS.loginByPassword.path,
-      method: 'post',
-      headers: { isToken: false },
-      data: { account: pwdForm.account, username: pwdForm.account, password: pwdForm.password, clientType: 'web' }
+    const res = await loginByPassword({
+      phone: pwdForm.account,
+      username: pwdForm.account,
+      password: pwdForm.password,
+      clientType: 'web'
     })
     finishLogin(res)
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '密码登录失败'))
+    ElMessage.error(getErrorMessage(err?.code, err?.userMessage || err?.message || '密码登录失败'))
   } finally {
     submitting.value = false
   }
