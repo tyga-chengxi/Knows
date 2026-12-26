@@ -17,10 +17,15 @@ import com.ruoyi.knows.mapper.KnowsInterviewSessionMapper;
 import com.ruoyi.knows.mapper.KnowsJobApplicationEventMapper;
 import com.ruoyi.knows.mapper.KnowsJobApplicationMapper;
 import com.ruoyi.knows.mapper.KnowsWeeklyReportMapper;
+import com.ruoyi.knows.queue.TaskQueue;
+import com.ruoyi.knows.queue.TaskStream;
+import com.ruoyi.knows.queue.TaskSubmitRequest;
+import com.ruoyi.knows.queue.TaskTypes;
 import com.ruoyi.knows.service.AiService;
 import com.ruoyi.knows.service.IKnowsNotifyService;
 import com.ruoyi.knows.service.IKnowsUserMemoryService;
 import com.ruoyi.knows.service.IKnowsWeeklyReportService;
+import com.ruoyi.knows.utils.WeeklyReportKeys;
 import com.ruoyi.common.core.domain.entity.SysDictData;
 import com.ruoyi.system.mapper.SysDictDataMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -30,11 +35,9 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -75,6 +78,7 @@ public class KnowsWeeklyReportServiceImpl implements IKnowsWeeklyReportService {
     private final IKnowsUserMemoryService memoryService;
     private final KnowsMailSender mailSender;
     private final AiService aiService;
+    private final TaskQueue taskQueue;
     /** 生成模型名（与 AI 配置一致，取不到留空） */
     @Value("${spring.ai.dashscope.chat.options.model:}")
     private String modelName;
@@ -87,7 +91,8 @@ public class KnowsWeeklyReportServiceImpl implements IKnowsWeeklyReportService {
                                        IKnowsNotifyService notifyService,
                                        IKnowsUserMemoryService memoryService,
                                        KnowsMailSender mailSender,
-                                       AiService aiService) {
+                                       AiService aiService,
+                                       TaskQueue taskQueue) {
         this.reportMapper = reportMapper;
         this.sessionMapper = sessionMapper;
         this.applicationMapper = applicationMapper;
@@ -97,6 +102,7 @@ public class KnowsWeeklyReportServiceImpl implements IKnowsWeeklyReportService {
         this.memoryService = memoryService;
         this.mailSender = mailSender;
         this.aiService = aiService;
+        this.taskQueue = taskQueue;
     }
 
     @Override
@@ -106,9 +112,9 @@ public class KnowsWeeklyReportServiceImpl implements IKnowsWeeklyReportService {
             return 0;
         }
         LocalDate today = LocalDate.now();
-        LocalDate weekStart = today.with(DayOfWeek.MONDAY);
+        LocalDate weekStart = WeeklyReportKeys.weekStartOf(WeeklyReportKeys.weekKeyOf(today));
         LocalDate weekEnd = weekStart.plusDays(6);
-        String weekKey = weekKeyOf(today);
+        String weekKey = WeeklyReportKeys.weekKeyOf(today);
         int generated = 0;
         for (KnowsNotifySetting setting : settings) {
             try {
@@ -122,6 +128,53 @@ public class KnowsWeeklyReportServiceImpl implements IKnowsWeeklyReportService {
         }
         log.info("[周报] 本轮完成 weekKey={} 开启用户数={} 实际生成={}", weekKey, settings.size(), generated);
         return generated;
+    }
+
+    @Override
+    public int enqueueForAllEnabled() {
+        List<KnowsNotifySetting> settings = notifyService.listEnabled(IKnowsNotifyService.TYPE_WEEKLY);
+        if (settings.isEmpty()) {
+            return 0;
+        }
+        String weekKey = WeeklyReportKeys.weekKeyOf(LocalDate.now());
+        int enqueued = 0;
+        for (KnowsNotifySetting setting : settings) {
+            Long userId = setting.getUserId();
+            try {
+                TaskSubmitRequest request = TaskSubmitRequest.builder()
+                        .taskKey(WeeklyReportKeys.reportTaskKey(weekKey, userId))
+                        .taskType(TaskTypes.WEEKLY_REPORT)
+                        .stream(TaskStream.WEEKLY)
+                        .bizType(TaskTypes.WEEKLY_REPORT)
+                        .bizId(weekKey)
+                        .userId(userId)
+                        .payload(JSON.toJSONString(Map.of(
+                                TaskTypes.PAYLOAD_USER_ID, userId,
+                                TaskTypes.PAYLOAD_WEEK_KEY, weekKey)))
+                        .maxAttempts(TaskTypes.BIZ_MAX_ATTEMPTS)
+                        .build();
+                taskQueue.submit(request);
+                enqueued++;
+            } catch (Exception e) {
+                log.warn("[周报] 用户 {} 入队失败: {}", userId, e.getMessage());
+            }
+        }
+        log.info("[周报] 本轮入队 weekKey={} 开启用户数={} 提交任务数={}", weekKey, settings.size(), enqueued);
+        return enqueued;
+    }
+
+    @Override
+    public boolean generateForUser(Long userId, String weekKey) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("用户ID不能为空");
+        }
+        WeeklyReportKeys.reportTaskKey(weekKey, userId);
+        KnowsNotifySetting setting = notifyService.getSetting(userId);
+        if (setting == null) {
+            return false;
+        }
+        return generateOne(setting, weekKey.trim(),
+                WeeklyReportKeys.weekStartOf(weekKey), WeeklyReportKeys.weekEndOf(weekKey));
     }
 
     /** 为单个用户生成并推送周报；返回是否真正生成了报告（跳过/失败返回 false） */
@@ -505,27 +558,6 @@ public class KnowsWeeklyReportServiceImpl implements IKnowsWeeklyReportService {
             throw new ServiceException("无权访问该周报");
         }
         return report;
-    }
-
-    /** ISO 周标识，如 2026-W38（与 WeekFields.ISO 对齐，避免跨年周边界歧义） */
-    private String weekKeyOf(LocalDate date) {
-        WeekFields wf = WeekFields.ISO;
-        return date.get(wf.weekBasedYear()) + "-W" + String.format("%02d", date.get(wf.weekOfWeekBasedYear()));
-    }
-
-    /** 由周标识反推该周周一（保留给"只拿到 weekKey 的历史数据补算区间"场景） */
-    @SuppressWarnings("unused")
-    private LocalDate weekStartOf(String weekKey) {
-        try {
-            String[] parts = weekKey.split("-W");
-            int year = Integer.parseInt(parts[0]);
-            int week = Integer.parseInt(parts[1]);
-            return LocalDate.of(year, 1, 4)
-                    .with(WeekFields.ISO.weekOfWeekBasedYear(), week)
-                    .with(WeekFields.ISO.dayOfWeek(), 1);
-        } catch (Exception e) {
-            return LocalDate.now().with(DayOfWeek.MONDAY);
-        }
     }
 
     private Date toDate(LocalDate date) {

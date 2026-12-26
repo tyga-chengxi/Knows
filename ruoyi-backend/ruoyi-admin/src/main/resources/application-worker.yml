@@ -1,0 +1,7 @@
+# Worker 运行角色：消费任务队列并执行 @Scheduled + ShedLock 定时任务，不发布宿主端口。
+knows:
+  worker:
+    enabled: true
+    scheduled-enabled: true
+server:
+  port: ${WORKER_SERVER_PORT:0}

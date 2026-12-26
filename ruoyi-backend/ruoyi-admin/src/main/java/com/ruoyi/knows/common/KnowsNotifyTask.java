@@ -3,6 +3,7 @@ package com.ruoyi.knows.common;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.ruoyi.knows.common.logging.LogMasker;
+import com.ruoyi.knows.config.KnowsLockNames;
 import com.ruoyi.knows.domain.KnowsJobApplication;
 import com.ruoyi.knows.domain.KnowsNotifySetting;
 import com.ruoyi.knows.mapper.KnowsJobApplicationMapper;
@@ -11,6 +12,7 @@ import com.ruoyi.knows.service.IKnowsWeeklyReportService;
 import com.ruoyi.common.core.domain.entity.SysDictData;
 import com.ruoyi.system.mapper.SysDictDataMapper;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -92,6 +94,8 @@ public class KnowsNotifyTask {
      *   而"时间戳 + 间隔"是精确的 2 天，且与用户各自的上次提醒时间独立。
      */
     @Scheduled(fixedDelay = 60_000L)
+    @SchedulerLock(name = KnowsLockNames.NOTIFY_FOLLOW_UP_REMINDERS,
+            lockAtMostFor = "PT2M", lockAtLeastFor = "PT10S")
     public void sendFollowUpReminders() {
         try {
             List<KnowsNotifySetting> settings = notifyService.listEnabled(IKnowsNotifyService.TYPE_REMIND);
@@ -210,14 +214,16 @@ public class KnowsNotifyTask {
                 .set(KnowsJobApplication::getLastRemindAt, new Date()));
     }
 
-    /** 周报复盘（默认周日 20:00，cron 走配置） */
+    /** 周报复盘（默认周日 20:00，cron 走配置）：只入队，由 Worker 逐用户消费生成 */
     @Scheduled(cron = "${knows.notify.weekly-cron:0 0 20 ? * SUN}")
+    @SchedulerLock(name = KnowsLockNames.NOTIFY_WEEKLY_REPORTS,
+            lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     public void sendWeeklyReports() {
         try {
             long start = System.currentTimeMillis();
-            int generated = weeklyReportService.generateForAllEnabled();
-            log.info("[周报] 任务完成 生成 {} 份 耗时 {}ms (cron={})",
-                    generated, System.currentTimeMillis() - start, weeklyCron);
+            int enqueued = weeklyReportService.enqueueForAllEnabled();
+            log.info("[周报] 任务入队完成 {} 份 耗时 {}ms (cron={})",
+                    enqueued, System.currentTimeMillis() - start, weeklyCron);
         } catch (Exception e) {
             log.error("[周报] 任务异常", e);
         }

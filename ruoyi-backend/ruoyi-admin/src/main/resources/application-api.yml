@@ -1,0 +1,5 @@
+# API 运行角色：只提供 HTTP 接口，不消费任务队列、不执行定时任务。
+knows:
+  worker:
+    enabled: false
+    scheduled-enabled: false

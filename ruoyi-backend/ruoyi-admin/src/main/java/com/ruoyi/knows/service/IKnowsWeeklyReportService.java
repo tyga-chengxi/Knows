@@ -35,8 +35,14 @@ public interface IKnowsWeeklyReportService {
     /** 邮件状态：通道未配置 */
     String EMAIL_NO_CONFIG = "3";
 
-    /** 定时任务入口：为所有开启周报的用户生成并发送本周周报，返回本轮实际生成条数 */
+    /** 定时任务入口：为所有开启周报的用户同步生成并发送本周周报，返回本轮实际生成条数 */
     int generateForAllEnabled();
+
+    /** 定时任务入口（任务化）：为所有开启周报的用户提交周报生成任务，返回本轮提交任务数 */
+    int enqueueForAllEnabled();
+
+    /** 任务处理器入口：为指定用户生成指定 ISO 周（如 2026-W38）的周报；返回是否实际生成 */
+    boolean generateForUser(Long userId, String weekKey);
 
     /** 手动重新生成（本人，覆盖本周报告并重新发信），返回周报ID */
     Long regenerate(Long reportId);

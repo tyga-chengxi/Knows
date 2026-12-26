@@ -1,0 +1,224 @@
+name: knows
+
+# Knows 预发/生产编排：API 与 Worker 共用同一镜像，Worker 不发布任何宿主端口。
+# 复制 .env.example -> .env 并替换全部 __CHANGE_ME__ 占位符后执行：
+#   docker compose up -d --build
+# 需要 Nginx 反向代理与前端静态资源时追加 --profile nginx。
+
+x-knows-app-common: &knows-app-common
+  image: knows-app:${KNOWS_IMAGE_TAG:-local}
+  build:
+    context: .
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  environment: &knows-app-env
+    TZ: Asia/Shanghai
+    LOG_PATH: /app/logs
+    DB_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-knows}?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8"
+    DB_USERNAME: ${MYSQL_USER:-knows}
+    DB_PASSWORD: ${MYSQL_PASSWORD}
+    REDIS_CACHE_HOST: redis-cache
+    REDIS_CACHE_PORT: "6379"
+    REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD}
+    REDIS_CORE_HOST: redis-core
+    REDIS_CORE_PORT: "6379"
+    REDIS_CORE_PASSWORD: ${REDIS_CORE_PASSWORD}
+    KNOWS_STORAGE_TYPE: minio
+    MINIO_ENDPOINT: http://minio:9000
+    MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-knows-minio}
+    MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+    MINIO_REGION: ${MINIO_REGION:-us-east-1}
+    MINIO_SECURE: ${MINIO_SECURE:-false}
+    KNOWS_EXPORT_STORE_OBJECT: "true"
+    DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+    TOKEN_SECRET: ${TOKEN_SECRET}
+    MAIL_HOST: ${MAIL_HOST:-smtp.qq.com}
+    MAIL_PORT: ${MAIL_PORT:-587}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    DRUID_CONSOLE_ENABLED: ${DRUID_CONSOLE_ENABLED:-false}
+    DRUID_ALLOW: ${DRUID_ALLOW:-127.0.0.1}
+    DRUID_USERNAME: ${DRUID_USERNAME:-}
+    DRUID_PASSWORD: ${DRUID_PASSWORD:-}
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-knows}
+      MYSQL_USER: ${MYSQL_USER:-knows}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/conf.d:/etc/mysql/conf.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis-cache:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--requirepass", "${REDIS_CACHE_PASSWORD}"]
+    environment:
+      REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD}
+    ports:
+      - "127.0.0.1:${REDIS_CACHE_HOST_PORT:-6379}:6379"
+    volumes:
+      - ./docker/redis-cache/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis-cache-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_CACHE_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis-core:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--requirepass", "${REDIS_CORE_PASSWORD}"]
+    environment:
+      REDIS_CORE_PASSWORD: ${REDIS_CORE_PASSWORD}
+    ports:
+      - "127.0.0.1:${REDIS_CORE_HOST_PORT:-6380}:6379"
+    volumes:
+      - ./docker/redis-core/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis-core-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_CORE_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-knows-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-knows-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set knows http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        for bucket in knows-resume knows-knowledge-src knows-export knows-asr-temp; do
+          mc mb --ignore-existing "knows/$$bucket"
+          mc anonymous set none "knows/$$bucket"
+        done
+    restart: "no"
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.2
+    restart: unless-stopped
+    environment:
+      QDRANT__CLUSTER__ENABLED: "false"
+    ports:
+      - "127.0.0.1:${QDRANT_HTTP_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    <<: *knows-app-common
+    environment:
+      <<: *knows-app-env
+      SPRING_PROFILES_ACTIVE: druid,dashscope,api
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-core:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_healthy
+    volumes:
+      - knows-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/8080'"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  worker:
+    <<: *knows-app-common
+    environment:
+      <<: *knows-app-env
+      SPRING_PROFILES_ACTIVE: druid,dashscope,worker
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-core:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_healthy
+    volumes:
+      - knows-logs:/app/logs
+
+  nginx:
+    image: nginx:1.27-alpine
+    profiles: ["nginx"]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${NGINX_PORT:-80}:80"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./vue/RuoYi-Vue3/dist:/usr/share/nginx/html:ro
+
+volumes:
+  mysql-data:
+  redis-cache-data:
+  redis-core-data:
+  minio-data:
+  qdrant-data:
+  knows-logs:
