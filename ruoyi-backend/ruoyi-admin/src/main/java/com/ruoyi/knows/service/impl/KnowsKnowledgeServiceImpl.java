@@ -14,8 +14,12 @@ import com.ruoyi.knows.mapper.KnowsCareerMapper;
 import com.ruoyi.knows.mapper.KnowsKnowledgeMapper;
 import com.ruoyi.knows.service.IKnowsKnowledgeService;
 import com.ruoyi.knows.service.rag.KnowledgeVectorIndexer;
+import com.ruoyi.knows.storage.KnowledgeSourceRef;
+import com.ruoyi.knows.storage.KnowledgeSourceStorage;
 import com.ruoyi.knows.utils.DocumentParser;
 import com.ruoyi.knows.utils.TextChunker;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,19 +32,23 @@ import java.util.Set;
 @Service
 public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper, KnowsKnowledge> implements IKnowsKnowledgeService {
 
+    private static final Logger log = LoggerFactory.getLogger(KnowsKnowledgeServiceImpl.class);
+
     private final KnowsTagPermissionChecker tagPermissionChecker;
     private final KnowledgeVectorIndexer vectorIndexer;
     private final KnowsCareerMapper careerMapper;
-    /** 编程式事务模板：多块上传统一事务，任一块失败整体回滚（依赖 DruidConfig @Primary 默认事务管理器） */
+    private final KnowledgeSourceStorage sourceStorage;
     private final TransactionTemplate transactionTemplate;
 
     public KnowsKnowledgeServiceImpl(KnowsTagPermissionChecker tagPermissionChecker,
                                      KnowledgeVectorIndexer vectorIndexer,
                                      KnowsCareerMapper careerMapper,
+                                     KnowledgeSourceStorage sourceStorage,
                                      PlatformTransactionManager transactionManager) {
         this.tagPermissionChecker = tagPermissionChecker;
         this.vectorIndexer = vectorIndexer;
         this.careerMapper = careerMapper;
+        this.sourceStorage = sourceStorage;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -60,7 +68,6 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
         if (!OwnerAccess.isAdmin()) {
             // 非 admin 先叠加标签查位约束：行内全部非空标签必须在可查询标签集合内
             appendTagFilter(wrapper, tagPermissionChecker.queryableTags());
-            // 非公共数据管理员再叠加行级「公开 or 本人」+ 启用状态
             if (!OwnerAccess.canManagePublic()) {
                 Long uid = OwnerAccess.currentUserId();
                 wrapper.and(w -> w.eq(KnowsKnowledge::getIsPublic, "1")
@@ -85,9 +92,7 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
 
     /**
      * 标签查位约束（MySQL 8 JSON_TABLE 拆逗号标签）：
-     * - allowedTags == null：admin 不限，不追加条件；
-     * - allowedTags 为空：仅允许无标签（tags 为空/空串/全空标签）的行；
-     * - 其余：任一行内非空标签不在 allowedTags 中即排除整行（多标签需全部可查）。
+     * allowedTags == null：admin 不限；为空：仅允许无标签行；其余：行内全部非空标签需都在集合内。
      */
     private void appendTagFilter(LambdaQueryWrapper<KnowsKnowledge> wrapper, Set<String> allowedTags) {
         if (allowedTags == null) {
@@ -126,7 +131,6 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
                     throw new ServiceException("无权访问该知识条目");
                 }
             }
-            // 有标签需具备全部标签的「1查」位；无标签读放行（沿用行级可见性）
             tagPermissionChecker.check(knowledge.getTags(), KnowsTagPermissionChecker.PERM_QUERY);
         }
         return knowledge;
@@ -134,19 +138,15 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
 
     @Override
     public int insertKnowledge(KnowsKnowledge knowledge) {
-        // 资源权限第3层：新增需具备全部标签的「2增」位；无标签仅公共数据管理员可写
         tagPermissionChecker.check(knowledge.getTags(), KnowsTagPermissionChecker.PERM_ADD);
-        // 禁止非管理者将知识设为公开
         if (!OwnerAccess.canManagePublic() && "1".equals(knowledge.getIsPublic())) {
             throw new ServiceException("无权将知识设置为公开");
         }
-        // 归属强制：userId 服务端赋值（防请求体伪造归属），isPublic 默认私密
         knowledge.setUserId(SecurityUtils.getUserId());
         if (!"1".equals(knowledge.getIsPublic())) {
             knowledge.setIsPublic("0");
         }
         int rows = baseMapper.insert(knowledge);
-        // 入库后同步建向量（MP 已回填 knowledgeId；索引器吞错，不影响 CRUD 结果）
         if (rows > 0) {
             vectorIndexer.index(knowledge);
         }
@@ -159,23 +159,18 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
         if (existing == null) {
             throw new ServiceException("知识条目不存在");
         }
-        // 资源权限第3层：修改需具备新标签与旧标签的「4改」位（防通过改标签绕过管控）
         tagPermissionChecker.check(knowledge.getTags(), KnowsTagPermissionChecker.PERM_EDIT);
         tagPermissionChecker.check(existing.getTags(), KnowsTagPermissionChecker.PERM_EDIT);
-        // 归属校验（本人 | 公共+管理员）
         checkManageable(existing);
-        // 非管理者不得将知识置为公开（isPublic 缺省按 DB 现值判定，含更新既有公开行）
         String effectivePublic = knowledge.getIsPublic() != null ? knowledge.getIsPublic() : existing.getIsPublic();
         if (!OwnerAccess.canManagePublic() && "1".equals(effectivePublic)) {
             throw new ServiceException("无权将知识设置为公开");
         }
-        // 归属兜底：userId 不可改（服务端强制）；isPublic 请求为空保持 DB 现值
         knowledge.setUserId(existing.getUserId());
         if (knowledge.getIsPublic() == null) {
             knowledge.setIsPublic(existing.getIsPublic());
         }
         int rows = baseMapper.updateById(knowledge);
-        // 内容/标题可能变更 → 以更新后的完整行重建向量（覆盖式幂等；索引器吞错，不影响 CRUD）
         if (rows > 0) {
             KnowsKnowledge latest = getById(knowledge.getKnowledgeId());
             vectorIndexer.index(latest != null ? latest : knowledge);
@@ -189,12 +184,9 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
         if (existing == null) {
             return 0;
         }
-        // 资源权限第3层：删除需具备原标签的「8删」位
         tagPermissionChecker.check(existing.getTags(), KnowsTagPermissionChecker.PERM_DELETE);
-        // 归属校验（本人 | 公共+管理员）
         checkManageable(existing);
         int rows = baseMapper.deleteById(id);
-        // 主表为逻辑删除（del_flag）；向量表物理删同步清理，避免脏向量残留
         if (rows > 0) {
             vectorIndexer.deleteByKnowledgeId(id);
         }
@@ -207,9 +199,7 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
         if (existing == null) {
             throw new ServiceException("知识条目不存在");
         }
-        // 资源权限第3层：启用/停用视为修改，需具备原标签的「4改」位
         tagPermissionChecker.check(existing.getTags(), KnowsTagPermissionChecker.PERM_EDIT);
-        // 归属校验（本人 | 公共+管理员）
         checkManageable(existing);
         KnowsKnowledge updateObj = new KnowsKnowledge();
         updateObj.setKnowledgeId(knowledge.getKnowledgeId());
@@ -221,11 +211,9 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
     public int upload(MultipartFile file, String tags, String sources, String isPublic, Long careerId) {
         // 资源权限第3层：上传需具备全部标签的「16上传」位；无标签仅公共数据管理员可写
         tagPermissionChecker.check(tags, KnowsTagPermissionChecker.PERM_UPLOAD);
-        // 禁止非管理者将知识设为公开
         if ("1".equals(isPublic) && !OwnerAccess.canManagePublic()) {
             throw new ServiceException("无权将知识设置为公开");
         }
-        // 关联职业校验（先校验后解析文件）：存在、启用且当前用户可用
         if (careerId != null) {
             KnowsCareer career = careerMapper.selectById(careerId);
             if (career == null) {
@@ -238,14 +226,13 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
                 throw new ServiceException("无权使用所选职业");
             }
         }
-        // 归属强制：userId 服务端赋值（防伪造），isPublic 默认私密
         Long uid = SecurityUtils.getUserId();
         String pub = "1".equals(isPublic) ? "1" : "0";
-        String fileName = file.getOriginalFilename();
-
-        // ① 解析 + 分片在事务外执行（慢 IO）；文件格式异常直接抛用户可读错误，不落任何半成品
+        // ① 魔数校验（进对象存储前）→ 解析 + 分片在事务外执行；格式异常不落任何半成品
+        final KnowledgeSourceStorage.ValidatedSource validated;
         final List<String> chunks;
         try {
+            validated = sourceStorage.validate(file);
             chunks = TextChunker.chunk(DocumentParser.parse(file));
         } catch (Exception e) {
             throw new ServiceException("上传文件解析失败: " + e.getMessage());
@@ -253,31 +240,39 @@ public class KnowsKnowledgeServiceImpl extends ServiceImpl<KnowsKnowledgeMapper,
         if (chunks.isEmpty()) {
             return 0;
         }
-
-        // ② 全部分块一个事务内落库：任一块失败自动整体回滚（RuntimeException），不留半份文件。
-        //    MP insert 在同一连接内同步回填自增 knowledgeId，与提交时机无关，无需事务后重查。
-        List<KnowsKnowledge> inserted = transactionTemplate.execute(status -> {
-            List<KnowsKnowledge> saved = new ArrayList<>(chunks.size());
-            for (int i = 0; i < chunks.size(); i++) {
-                KnowsKnowledge record = new KnowsKnowledge();
-                record.setTitle(chunks.size() > 1
-                        ? fileName + "_" + (i + 1)
-                        : fileName);
-                record.setContent(chunks.get(i));
-                record.setTags(tags);
-                record.setSource(sources != null ? sources : fileName);
-                record.setStatus("0");
-                record.setUserId(uid);
-                record.setIsPublic(pub);
-                record.setCareerId(careerId);
-
-                baseMapper.insert(record);
-                saved.add(record);
-            }
-            return saved;
-        });
-
-        // ③ 事务提交后再逐块建向量（向量失败吞错不影响入库；不回滚已入库文件）
+        // ② 原文落 knows-knowledge-src 私有桶；入库失败补偿删除对象
+        final KnowledgeSourceRef ref = sourceStorage.store(
+                validated.content(), validated.fileName(), validated.ext());
+        final List<KnowsKnowledge> inserted;
+        try {
+            inserted = transactionTemplate.execute(status -> {
+                List<KnowsKnowledge> saved = new ArrayList<>(chunks.size());
+                for (int i = 0; i < chunks.size(); i++) {
+                    KnowsKnowledge record = new KnowsKnowledge();
+                    record.setTitle(chunks.size() > 1 ? validated.fileName() + "_" + (i + 1) : validated.fileName());
+                    record.setContent(chunks.get(i));
+                    record.setTags(tags);
+                    record.setSource(sources != null ? sources : validated.fileName());
+                    record.setStatus("0");
+                    record.setUserId(uid);
+                    record.setIsPublic(pub);
+                    record.setCareerId(careerId);
+                    sourceStorage.applyMetadata(record, ref);
+                    baseMapper.insert(record);
+                    saved.add(record);
+                }
+                return saved;
+            });
+        } catch (RuntimeException e) {
+            sourceStorage.deleteQuietly(ref);
+            log.warn("知识原文入库失败已补偿删除对象 key={}: {}", ref.objectKey(), e.getMessage());
+            throw e;
+        }
+        if (inserted == null) {
+            sourceStorage.deleteQuietly(ref);
+            return 0;
+        }
+        // ③ 事务提交后再逐块建向量（向量失败吞错不影响入库）
         for (KnowsKnowledge record : inserted) {
             vectorIndexer.index(record);
         }

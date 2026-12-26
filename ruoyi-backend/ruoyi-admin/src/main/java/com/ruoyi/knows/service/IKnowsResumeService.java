@@ -5,9 +5,8 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.ruoyi.knows.domain.KnowsResume;
 import com.ruoyi.knows.domain.KnowsResumeAnalysis;
 import com.ruoyi.knows.domain.vo.KnowsResumeVo;
+import com.ruoyi.knows.storage.ResumeDownload;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.io.File;
 
 /**
  * 简历智能分析服务
@@ -27,10 +26,6 @@ public interface IKnowsResumeService extends IService<KnowsResume> {
     String ST_DONE = "1";
     /** 分析状态：失败 */
     String ST_FAILED = "2";
-
-    /** 简历原文件下载载体：磁盘文件 + 建议的下载文件名（含后缀） */
-    record ResumeFile(File file, String downloadName) {
-    }
 
     /** 上传结果：简历ID + 首次分析任务ID（前端据此轮询分析状态） */
     record UploadResult(Long resumeId, Long analysisId) {
@@ -68,8 +63,8 @@ public interface IKnowsResumeService extends IService<KnowsResume> {
     /** 重试失败的分析（仅 status=2 可重试：CAS 2→0 防并发重复提交） */
     void retryAnalysis(Long analysisId);
 
-    /** 读取简历原文件（下载用，归属校验通过后返回文件与建议文件名） */
-    ResumeFile download(Long resumeId);
+    /** 读取简历原文件流（对象存储/历史本地双读，归属校验通过后返回下载载体） */
+    ResumeDownload download(Long resumeId);
 
     /**
      * 构造面试用简历摘要（会话创建时快照入库，供角色 Prompt 注入）

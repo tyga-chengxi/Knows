@@ -2,10 +2,12 @@ package com.ruoyi.knows.service.impl;
 
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.knows.common.OwnerAccess;
 import com.ruoyi.knows.domain.KnowsChatRecord;
 import com.ruoyi.knows.domain.vo.KnowsReviewVo;
 import com.ruoyi.knows.service.IKnowsSessionService;
 import com.ruoyi.knows.service.IKnowsWordExportService;
+import com.ruoyi.knows.storage.ExportObjectArchiver;
 import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
@@ -31,9 +33,12 @@ import java.util.List;
 public class KnowsWordExportServiceImpl implements IKnowsWordExportService {
 
     private final IKnowsSessionService sessionService;
+    private final ExportObjectArchiver exportObjectArchiver;
 
-    public KnowsWordExportServiceImpl(IKnowsSessionService sessionService) {
+    public KnowsWordExportServiceImpl(IKnowsSessionService sessionService,
+                                      ExportObjectArchiver exportObjectArchiver) {
         this.sessionService = sessionService;
+        this.exportObjectArchiver = exportObjectArchiver;
     }
 
     @Override
@@ -47,9 +52,19 @@ public class KnowsWordExportServiceImpl implements IKnowsWordExportService {
             writeEvaluation(doc, vo);
             writeDialogue(doc, vo);
             doc.write(bos);
-            return bos.toByteArray();
+            byte[] bytes = bos.toByteArray();
+            exportObjectArchiver.archiveIfEnabled(currentUserIdQuietly(), sessionId, bytes);
+            return bytes;
         } catch (IOException e) {
             throw new ServiceException("Word 导出失败：" + e.getMessage());
+        }
+    }
+
+    private Long currentUserIdQuietly() {
+        try {
+            return OwnerAccess.currentUserId();
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

@@ -35,4 +35,22 @@ public class KnowsKnowledge extends KnowsBaseEntity {
 
     /** 是否公开（0私密 1公开） */
     private String isPublic;
+
+    /** 知识原文对象键（空=未归档原文） */
+    private String sourceObjectKey;
+
+    /** 知识原文文件名 */
+    private String sourceFileName;
+
+    /** 知识原文文件类型（pdf/docx/txt/md） */
+    private String sourceFileType;
+
+    /** 知识原文文件大小（字节） */
+    private Long sourceFileSize;
+
+    /** 知识原文 SHA-256（64位十六进制） */
+    private String sourceFileHash;
+
+    /** 知识原文存储提供者（local/minio） */
+    private String sourceStorageProvider;
 }

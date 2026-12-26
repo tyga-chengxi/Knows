@@ -12,6 +12,7 @@ import com.ruoyi.knows.domain.KnowsResume;
 import com.ruoyi.knows.domain.KnowsResumeAnalysis;
 import com.ruoyi.knows.domain.vo.KnowsResumeVo;
 import com.ruoyi.knows.service.IKnowsResumeService;
+import com.ruoyi.knows.storage.ResumeDownload;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -140,13 +142,26 @@ public class KnowsResumeController extends BaseController {
     @PreAuthorize("@ss.hasPermi('knows:resume:query')")
     @GetMapping("/download/{resumeId}")
     public void download(@PathVariable Long resumeId, HttpServletResponse response) throws IOException {
-        IKnowsResumeService.ResumeFile resumeFile = resumeService.download(resumeId);
-        byte[] data = Files.readAllBytes(resumeFile.file().toPath());
-        FileUtils.setAttachmentResponseHeader(response, resumeFile.downloadName());
-        response.setContentType("application/octet-stream");
-        response.setContentLength(data.length);
-        response.getOutputStream().write(data);
-        response.getOutputStream().flush();
+        try (ResumeDownload download = resumeService.download(resumeId)) {
+            FileUtils.setAttachmentResponseHeader(response, download.downloadName());
+            String contentType = download.contentType();
+            response.setContentType(contentType == null || contentType.isBlank()
+                    ? "application/octet-stream" : contentType);
+            if (download.size() >= 0) {
+                response.setContentLengthLong(download.size());
+            }
+            OutputStream out = response.getOutputStream();
+            try (InputStream in = download.stream()) {
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    if (n > 0) {
+                        out.write(buffer, 0, n);
+                    }
+                }
+            }
+            out.flush();
+        }
     }
 
     /** 弱类型转 Long（null / 空串返回 null） */

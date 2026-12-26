@@ -29,8 +29,11 @@ public class KnowsResume extends KnowsBaseEntity {
     /** 原始文件名 */
     private String fileName;
 
-    /** 存储相对路径（私有目录下，形如 2026/09/14/uuid.pdf；不对外暴露） */
+    /** 存储相对路径（对象键/历史本地相对路径；不对外暴露） */
     private String filePath;
+
+    /** 对象存储提供者（local/minio；空=历史本地文件，读路径回落 knows.resume.storePath） */
+    private String storageProvider;
 
     /** 文件类型（pdf/docx/txt/md） */
     private String fileType;
