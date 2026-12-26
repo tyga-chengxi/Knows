@@ -3,3 +3,10 @@ knows:
   worker:
     enabled: false
     scheduled-enabled: false
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9090}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus

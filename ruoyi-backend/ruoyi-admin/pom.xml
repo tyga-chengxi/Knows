@@ -108,6 +108,16 @@
             <version>${resilience4j.version}</version>
         </dependency>
 
+        <!-- M5 生产可观测底座：Spring Boot Actuator 与 Micrometer Prometheus（版本由 Spring Boot BOM 托管） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>

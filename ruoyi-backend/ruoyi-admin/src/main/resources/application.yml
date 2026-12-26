@@ -205,6 +205,58 @@ knows:
       provider: ${KNOWS_WX_MP_PROVIDER:stub}
       app-id: ${WX_MP_APP_ID:}
       app-secret: ${WX_MP_APP_SECRET:}
+  # M5 可观测与结构化日志配置（默认 LOG_FORMAT=text 保持本地开发与既有 LogbackConfigTest 零破坏）
+  observability:
+    log-format: ${LOG_FORMAT:text}
+    service-name: ${LOG_SERVICE_NAME:knows-app}
+    actuator-internal-only: ${KNOWS_ACTUATOR_INTERNAL_ONLY:true}
+    queue-metrics-enabled: ${KNOWS_QUEUE_METRICS_ENABLED:true}
+    queue-metrics-interval-ms: ${KNOWS_QUEUE_METRICS_INTERVAL_MS:30000}
+  # M5 应用层 Redis Lua 分布式限流（与 sys_role 角色配额正交，防爆破/防刷返回 429 RATE_LIMITED）
+  rate-limit:
+    enabled: ${KNOWS_RATE_LIMIT_ENABLED:true}
+    key-prefix: ${KNOWS_RATE_LIMIT_KEY_PREFIX:knows:rl}
+    default-failure-mode: ${KNOWS_RATE_LIMIT_DEFAULT_FAILURE_MODE:FAIL_OPEN}
+    rules:
+      auth:
+        window-seconds: 60
+        max-requests: 15
+        failure-mode: FAIL_CLOSED
+      ai-turn:
+        window-seconds: 60
+        max-requests: 20
+        failure-mode: FAIL_OPEN
+      upload:
+        window-seconds: 60
+        max-requests: 10
+        failure-mode: FAIL_OPEN
+      rag:
+        window-seconds: 60
+        max-requests: 30
+        failure-mode: FAIL_OPEN
+      admin-write:
+        window-seconds: 60
+        max-requests: 30
+        failure-mode: FAIL_OPEN
+
+# M5 Actuator 与 Micrometer Prometheus（仅暴露 health/prometheus；api/worker profile 隔离至内网 9090 端口）
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${LOG_SERVICE_NAME:knows-app}
 
 # 开发环境配置
 server:

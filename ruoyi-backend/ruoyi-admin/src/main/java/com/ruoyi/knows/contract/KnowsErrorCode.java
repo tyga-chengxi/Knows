@@ -23,6 +23,7 @@ public enum KnowsErrorCode {
     AUTH_EXTERNAL_BOUND("AUTH_EXTERNAL_BOUND", 409, "auth", false, false, "该外部身份已绑定其他账号，请先解绑"),
     PERM_DENIED("PERM_DENIED", 403, "permission", false, false, "没有权限执行该操作，请联系管理员授权"),
     RESOURCE_NOT_FOUND("RESOURCE_NOT_FOUND", 404, "client", false, false, "请求的资源不存在或已删除"),
+    RATE_LIMITED("RATE_LIMITED", 429, "client", true, false, "请求过于频繁，请稍后再试"),
     QUOTA_EXCEEDED("QUOTA_EXCEEDED", 403, "quota", false, false, "当前角色使用配额已达上限，请明日或下月再试"),
     TURN_CONFLICT("TURN_CONFLICT", 409, "turn", true, false, "当前会话已有正在生成的回复，请等待完成或先停止生成"),
     TURN_CANCELLED("TURN_CANCELLED", 499, "turn", false, false, "已停止本轮回答生成"),

@@ -30,6 +30,15 @@ knows:
       provider: stub
     wechat:
       provider: stub
+  observability:
+    log-format: text
+    queue-metrics-enabled: false
+  rate-limit:
+    enabled: false
+
+management:
+  server:
+    port: -1
 
 spring:
   datasource:
