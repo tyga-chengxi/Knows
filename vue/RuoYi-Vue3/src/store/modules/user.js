@@ -2,7 +2,16 @@ import router from '@/router'
 import cache from '@/plugins/cache'
 import { ElMessageBox, } from 'element-plus'
 import { login, logout, getInfo } from '@/api/login'
+import { logoutSession } from '@/api/knows/auth'
 import { getToken, setToken, removeToken } from '@/utils/auth'
+import {
+  getEffectiveToken,
+  hasMemoryToken,
+  setSession,
+  clearSession,
+  singleFlightRefresh,
+  subscribeAuthSession,
+} from '@/knows-core/authSession'
 import { isHttp, isEmpty } from "@/utils/validate"
 import useLockStore from '@/store/modules/lock'
 import usePermissionStore from '@/store/modules/permission'
@@ -12,7 +21,10 @@ const useUserStore = defineStore(
   'user',
   {
     state: () => ({
-      token: getToken(),
+      token: getEffectiveToken(),
+      sessionId: '',
+      clientType: 'web',
+      _authSyncBound: false,
       id: '',
       name: '',
       nickName: '',
@@ -21,7 +33,42 @@ const useUserStore = defineStore(
       permissions: []
     }),
     actions: {
-      // 登录
+      // 绑定跨标签页内存会话同步（幂等）
+      bindAuthSync() {
+        if (this._authSyncBound) return
+        this._authSyncBound = true
+        subscribeAuthSession((evt) => {
+          if (evt.type === 'TOKEN_UPDATED') {
+            this.token = evt.accessToken || ''
+            this.sessionId = evt.sessionId || ''
+            this.clientType = evt.clientType || this.clientType
+          } else if (evt.type === 'LOGOUT') {
+            this.token = ''
+            this.sessionId = ''
+            this.roles = []
+            this.permissions = []
+          }
+        })
+      },
+      // M3 统一账号登录/刷新写入内存 Access Token（不落 localStorage）
+      applyAuthSession(payload = {}) {
+        this.bindAuthSync()
+        setSession(payload, { broadcast: true })
+        this.token = payload.accessToken || ''
+        this.sessionId = payload.sessionId || ''
+        this.clientType = payload.clientType || 'web'
+        useLockStore().unlockScreen()
+      },
+      // 单飞静默刷新（供页面刷新恢复与路由守卫复用）
+      refreshAuthSession() {
+        this.bindAuthSync()
+        return singleFlightRefresh().then((res) => {
+          this.token = res.accessToken || ''
+          this.sessionId = res.sessionId || this.sessionId
+          return res
+        })
+      },
+      // 登录（保留旧 Admin-Token 过渡兼容）
       login(userInfo) {
         const username = userInfo.username.trim()
         const password = userInfo.password
@@ -76,19 +123,28 @@ const useUserStore = defineStore(
           })
         })
       },
-      // 退出系统（后端异常时仍强制清理本地登录态与动态路由，防死循环与切号路由残留）
+      // 退出系统（同步撤销 M3 服务端会话并兼容旧登出；异常时仍强制清理本地态与动态路由）
       logOut() {
+        const tasks = []
+        const hasMemory = hasMemoryToken()
+        if (hasMemory) {
+          tasks.push(logoutSession().catch(() => {}))
+        }
+        const legacyToken = getToken() || (!hasMemory ? this.token : '')
+        if (legacyToken) {
+          tasks.push(logout(legacyToken).catch(() => {}))
+        }
         return new Promise((resolve) => {
-          logout(this.token)
-            .catch(() => {})
-            .finally(() => {
-              this.token = ''
-              this.roles = []
-              this.permissions = []
-              removeToken()
-              usePermissionStore().resetRoutes()
-              resolve()
-            })
+          Promise.allSettled(tasks).finally(() => {
+            clearSession({ broadcast: true, reason: 'logout' })
+            this.token = ''
+            this.sessionId = ''
+            this.roles = []
+            this.permissions = []
+            removeToken()
+            usePermissionStore().resetRoutes()
+            resolve()
+          })
         })
       }
     }

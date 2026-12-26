@@ -1,15 +1,44 @@
 import axios from 'axios'
 import { ElNotification , ElMessageBox, ElMessage, ElLoading } from 'element-plus'
-import { getToken } from '@/utils/auth'
+import { ERROR_CODES } from '@knows/contracts/errors'
+import { getEffectiveToken, getCsrfToken, CSRF_HEADER_NAME, singleFlightRefresh, clearSession } from '@/knows-core/authSession'
+import { isContractErrorEnvelope, isAuthNoRetryUrl } from '@/knows-core/httpClient'
+import { normalizeKnowsError } from '@/knows-core/errorMapper'
 import errorCode from '@/utils/errorCode'
 import { tansParams, blobValidate } from '@/utils/ruoyi'
 import cache from '@/plugins/cache'
 import { saveAs } from 'file-saver'
 import useUserStore from '@/store/modules/user'
 
+const NON_REFRESHABLE_AUTH_CODES = new Set([ERROR_CODES.AUTH_SESSION_REVOKED, ERROR_CODES.AUTH_REFRESH_REPLAY])
+
 let downloadLoadingInstance
 // 是否显示重新登录
 export let isRelogin = { show: false }
+
+function promptRelogin() {
+  if (!isRelogin.show) {
+    isRelogin.show = true
+    ElMessageBox.confirm('登录状态已过期，您可以继续留在该页面，或者重新登录', '系统提示', { confirmButtonText: '重新登录', cancelButtonText: '取消', type: 'warning' }).then(() => {
+      isRelogin.show = false
+      useUserStore().logOut().then(() => {
+        location.href = '/index'
+      })
+    }).catch(() => {
+      isRelogin.show = false
+    })
+  }
+}
+
+async function replayAfterRefresh(config) {
+  if (!config || config._knowsRetried || isAuthNoRetryUrl(config.url)) {
+    return null
+  }
+  config._knowsRetried = true
+  const refreshed = await singleFlightRefresh()
+  config.headers = { ...(config.headers || {}), Authorization: 'Bearer ' + refreshed.accessToken }
+  return service(config)
+}
 
 axios.defaults.headers['Content-Type'] = 'application/json;charset=utf-8'
 // 创建axios实例
@@ -28,8 +57,12 @@ service.interceptors.request.use(config => {
   const isRepeatSubmit = (config.headers || {}).repeatSubmit === false
   // 间隔时间(ms)，小于此时间视为重复提交
   const interval = (config.headers || {}).interval || 1000
-  if (getToken() && !isToken) {
-    config.headers['Authorization'] = 'Bearer ' + getToken() // 让每个请求携带自定义token 请根据实际情况自行修改
+  const token = getEffectiveToken()
+  if (token && !isToken) {
+    config.headers['Authorization'] = 'Bearer ' + token // 优先内存 Access Token，兼容旧 Admin-Token 过渡
+  }
+  if (config.withCredentials || String(config.url || '').includes('/knows/auth')) {
+    config.headers[CSRF_HEADER_NAME] = getCsrfToken()
   }
   // get请求映射params参数
   if (config.method === 'get' && config.params) {
@@ -72,28 +105,45 @@ service.interceptors.request.use(config => {
     Promise.reject(error)
 })
 
-// 响应拦截器
-service.interceptors.response.use(res => {
-    // 未设置状态码则默认成功状态
-    const code = res.data.code || 200
-    // 获取错误信息
-    const msg = errorCode[code] || res.data.msg || errorCode['default']
+// 响应拦截器（双读 RuoYi AjaxResult 与 M3 契约信封 + 401 单飞刷新重放防死循环）
+service.interceptors.response.use(async res => {
     // 二进制数据则直接返回
-    if (res.request.responseType ===  'blob' || res.request.responseType ===  'arraybuffer') {
+    if (res.request?.responseType === 'blob' || res.request?.responseType === 'arraybuffer') {
       return res.data
     }
-    if (code === 401) {
-      if (!isRelogin.show) {
-        isRelogin.show = true
-        ElMessageBox.confirm('登录状态已过期，您可以继续留在该页面，或者重新登录', '系统提示', { confirmButtonText: '重新登录', cancelButtonText: '取消', type: 'warning' }).then(() => {
-          isRelogin.show = false
-          useUserStore().logOut().then(() => {
-            location.href = '/index'
-          })
-      }).catch(() => {
-        isRelogin.show = false
-      })
+    // 新契约错误信封（字符串 code）
+    if (isContractErrorEnvelope(res.data)) {
+      const mapped = normalizeKnowsError(res.data, { httpStatus: res.status })
+      if (NON_REFRESHABLE_AUTH_CODES.has(mapped.code)) {
+        clearSession({ broadcast: true, reason: mapped.code })
+        promptRelogin()
+        return Promise.reject(mapped)
+      }
+      if (mapped.code === ERROR_CODES.AUTH_TOKEN_EXPIRED || mapped.code === ERROR_CODES.AUTH_REQUIRED) {
+        try {
+          const replayed = await replayAfterRefresh(res.config)
+          if (replayed !== null) return replayed
+        } catch {
+          // 刷新失败回落重登录提示
+        }
+        promptRelogin()
+        return Promise.reject(mapped)
+      }
+      ElMessage({ message: mapped.userMessage, type: 'error' })
+      return Promise.reject(mapped)
     }
+    // 未设置状态码则默认成功状态（兼容 AjaxResult 与无 code 直出对象）
+    const code = res.data?.code ?? 200
+    // 获取错误信息
+    const msg = errorCode[code] || res.data?.msg || errorCode['default']
+    if (code === 401) {
+      try {
+        const replayed = await replayAfterRefresh(res.config)
+        if (replayed !== null) return replayed
+      } catch {
+        // 刷新失败回落原重登录弹窗
+      }
+      promptRelogin()
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。')
     } else if (code === 500) {
       ElMessage({ message: msg, type: 'error' })
@@ -105,10 +155,33 @@ service.interceptors.response.use(res => {
       ElNotification.error({ title: msg })
       return Promise.reject('error')
     } else {
-      return  Promise.resolve(res.data)
+      return Promise.resolve(res.data)
     }
   },
-  error => {
+  async error => {
+    const status = error?.response?.status
+    const respData = error?.response?.data
+    if (status === 401) {
+      const mapped = normalizeKnowsError(respData || { status: 401 }, { httpStatus: 401 })
+      if (NON_REFRESHABLE_AUTH_CODES.has(mapped.code)) {
+        clearSession({ broadcast: true, reason: mapped.code })
+        promptRelogin()
+        return Promise.reject(mapped)
+      }
+      try {
+        const replayed = await replayAfterRefresh(error.config)
+        if (replayed !== null) return replayed
+      } catch {
+        // 单飞刷新失败后触发重登录
+      }
+      promptRelogin()
+      return Promise.reject(mapped)
+    }
+    if (isContractErrorEnvelope(respData)) {
+      const mapped = normalizeKnowsError(respData, { httpStatus: status })
+      ElMessage({ message: mapped.userMessage, type: 'error', duration: 5 * 1000 })
+      return Promise.reject(mapped)
+    }
     console.log('err' + error)
     let { message } = error
     if (message == "Network Error") {
