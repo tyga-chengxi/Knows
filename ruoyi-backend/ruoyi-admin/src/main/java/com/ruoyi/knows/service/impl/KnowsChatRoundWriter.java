@@ -26,6 +26,15 @@ public class KnowsChatRoundWriter {
                            String userContent, String aiContent, BigDecimal score, String suggestion,
                            Long knowledgeId, Integer tokenUsage, Integer retrieveMs,
                            Integer rerankMs, Integer hit) {
+        return writeRound(sessionId, round, intent, intentMs, userContent, aiContent, score, suggestion,
+                knowledgeId, tokenUsage, retrieveMs, rerankMs, hit, null, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Long writeRound(String sessionId, int round, String intent, long intentMs,
+                           String userContent, String aiContent, BigDecimal score, String suggestion,
+                           Long knowledgeId, Integer tokenUsage, Integer retrieveMs,
+                           Integer rerankMs, Integer hit, Long turnId, String citationsJson) {
         KnowsChatRecord user = new KnowsChatRecord();
         user.setSessionId(sessionId);
         user.setSender("u");
@@ -34,6 +43,7 @@ public class KnowsChatRoundWriter {
         user.setRoundNum(round);
         user.setIntent(intent);
         user.setIntentMs((int) intentMs);
+        user.setTurnId(turnId);
         user.setCreatedAt(new Date());
         chatService.insertRecord(user);
 
@@ -51,6 +61,8 @@ public class KnowsChatRoundWriter {
         ai.setRetrieveMs(retrieveMs);
         ai.setRerankMs(rerankMs);
         ai.setRetrievalHit(hit);
+        ai.setTurnId(turnId);
+        ai.setCitationsJson(citationsJson);
         ai.setCreatedAt(new Date());
         return chatService.insertRecord(ai);
     }

@@ -3,13 +3,18 @@ package com.ruoyi.knows.service.agent;
 import cn.hutool.cache.CacheUtil;
 import cn.hutool.cache.impl.TimedCache;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.knows.ai.gateway.AiChatRequest;
+import com.ruoyi.knows.ai.gateway.AiChatResult;
+import com.ruoyi.knows.ai.gateway.AiGateway;
 import com.ruoyi.knows.common.KnowsIntent;
+import com.ruoyi.knows.common.logging.TraceIds;
 import com.ruoyi.knows.domain.IntentResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -67,13 +72,22 @@ public class IntentRouter {
     /** 意图缓存：仅缓存成功的模型分类，避免把一次性失败长期固化 */
     private static final TimedCache<String, IntentResult> CACHE = CacheUtil.newTimedCache(CACHE_TTL_MS);
 
+    private final AiGateway aiGateway;
     private final ChatModel chatModel;
 
     /** 模型分类开关：关掉即退化为「规则 + 长度放电 + 兜底作答」，本地无网/降本时可关 */
     @Value("${knows.intent.llm-enabled:true}")
     private boolean llmEnabled;
 
+    @Autowired
+    public IntentRouter(AiGateway aiGateway) {
+        this.aiGateway = aiGateway;
+        this.chatModel = null;
+    }
+
+    /** 兼容单测直传 ChatModel 构造器（保留既有 L1 单测零改动） */
     public IntentRouter(ChatModel chatModel) {
+        this.aiGateway = null;
         this.chatModel = chatModel;
     }
 
@@ -116,9 +130,23 @@ public class IntentRouter {
 
         long start = System.currentTimeMillis();
         try {
-            ChatResponse response = chatModel.call(new Prompt(List.of(new SystemMessage(buildClassifyPrompt(text)))));
+            Prompt prompt = new Prompt(List.of(new SystemMessage(buildClassifyPrompt(text))));
+            String rawText;
+            if (aiGateway != null) {
+                AiChatResult gwResult = aiGateway.chat(AiChatRequest.builder()
+                        .capability(AiChatRequest.CAP_INTENT)
+                        .prompt(prompt)
+                        .traceId(TraceIds.current())
+                        .build());
+                rawText = gwResult == null ? null : gwResult.content();
+            } else {
+                ChatResponse response = chatModel.call(prompt);
+                rawText = (response == null || response.getResult() == null
+                        || response.getResult().getOutput() == null)
+                        ? null : response.getResult().getOutput().getText();
+            }
             long cost = System.currentTimeMillis() - start;
-            String label = parseLabel(response);
+            String label = parseLabelText(rawText);
             IntentResult result = label == null
                     ? new IntentResult(KnowsIntent.ANSWER, SOURCE_FALLBACK, cost)
                     : new IntentResult(label, SOURCE_LLM, cost);
@@ -153,12 +181,7 @@ public class IntentRouter {
     }
 
     /** 从模型输出中抽取白名单标签：取最早出现的一个；抽不到返回 null */
-    private String parseLabel(ChatResponse response) {
-        if (response == null || response.getResult() == null
-                || response.getResult().getOutput() == null) {
-            return null;
-        }
-        String text = response.getResult().getOutput().getText();
+    private String parseLabelText(String text) {
         if (text == null || text.isBlank()) {
             return null;
         }

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.knows.mapper.KnowsAiUsageLedgerMapper">
+
+    <select id="sumCostMicrosSince" resultType="java.lang.Long">
+        SELECT COALESCE(SUM(cost_micros), 0)
+        FROM knows_ai_usage_ledger
+        WHERE created_at &gt;= #{since}
+    </select>
+
+    <select id="summarizeByGroup" resultType="java.util.LinkedHashMap">
+        SELECT
+            DATE_FORMAT(created_at, '%Y-%m-%d') AS statDate,
+            provider,
+            model,
+            capability,
+            COUNT(*) AS callCount,
+            COALESCE(SUM(prompt_tokens), 0) AS promptTokens,
+            COALESCE(SUM(completion_tokens), 0) AS completionTokens,
+            COALESCE(SUM(total_tokens), 0) AS totalTokens,
+            COALESCE(SUM(cost_micros), 0) AS costMicros,
+            COALESCE(SUM(CASE WHEN estimated = 1 THEN 1 ELSE 0 END), 0) AS estimatedCount,
+            COALESCE(SUM(CASE WHEN attempt_no &gt; 1 THEN 1 ELSE 0 END), 0) AS fallbackCount,
+            COALESCE(SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END), 0) AS failedCount
+        FROM knows_ai_usage_ledger
+        WHERE created_at &gt;= #{from}
+          AND created_at &lt;= #{to}
+        GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d'), provider, model, capability
+        ORDER BY statDate DESC, costMicros DESC
+    </select>
+
+    <select id="summarizeTotals" resultType="java.util.LinkedHashMap">
+        SELECT
+            COUNT(*) AS callCount,
+            COALESCE(SUM(prompt_tokens), 0) AS promptTokens,
+            COALESCE(SUM(completion_tokens), 0) AS completionTokens,
+            COALESCE(SUM(total_tokens), 0) AS totalTokens,
+            COALESCE(SUM(cost_micros), 0) AS costMicros,
+            COALESCE(SUM(CASE WHEN estimated = 1 THEN 1 ELSE 0 END), 0) AS estimatedCount,
+            COALESCE(SUM(CASE WHEN attempt_no &gt; 1 THEN 1 ELSE 0 END), 0) AS fallbackCount,
+            COALESCE(SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END), 0) AS failedCount
+        FROM knows_ai_usage_ledger
+        WHERE created_at &gt;= #{from}
+          AND created_at &lt;= #{to}
+    </select>
+</mapper>

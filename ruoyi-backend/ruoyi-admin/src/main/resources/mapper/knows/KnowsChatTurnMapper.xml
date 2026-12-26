@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.knows.mapper.KnowsChatTurnMapper">
+
+    <sql id="turnColumns">
+        turn_id, session_id, user_id, idempotency_key, active_session_lock, retry_of_turn_id,
+        round_num, user_content, intent, intent_source, intent_ms, status, cancel_requested,
+        last_seq, assistant_content, record_id, question_score, suggestion, citations_json,
+        quota_settled, error_code, error_msg, trace_id, started_at, finished_at,
+        del_flag, create_by, create_time, update_by, update_time, remark
+    </sql>
+
+    <select id="selectBySessionAndIdemp" resultType="com.ruoyi.knows.domain.KnowsChatTurn">
+        SELECT <include refid="turnColumns"/>
+        FROM knows_chat_turn
+        WHERE session_id = #{sessionId}
+          AND idempotency_key = #{idempotencyKey}
+          AND del_flag = '0'
+        LIMIT 1
+    </select>
+
+    <select id="selectActiveBySession" resultType="com.ruoyi.knows.domain.KnowsChatTurn">
+        SELECT <include refid="turnColumns"/>
+        FROM knows_chat_turn
+        WHERE active_session_lock = #{sessionId}
+          AND del_flag = '0'
+        LIMIT 1
+    </select>
+
+    <update id="markRunning">
+        UPDATE knows_chat_turn
+        SET status = 'RUNNING',
+            started_at = #{now},
+            update_time = #{now}
+        WHERE turn_id = #{turnId}
+          AND status = 'QUEUED'
+          AND cancel_requested = 0
+          AND del_flag = '0'
+    </update>
+
+    <update id="requestCancel">
+        UPDATE knows_chat_turn
+        SET cancel_requested = 1,
+            update_time = NOW(3)
+        WHERE turn_id = #{turnId}
+          AND status IN ('QUEUED', 'RUNNING')
+          AND del_flag = '0'
+    </update>
+
+    <update id="cancelQueued">
+        UPDATE knows_chat_turn
+        SET status = 'CANCELLED',
+            cancel_requested = 1,
+            active_session_lock = NULL,
+            quota_settled = 1,
+            finished_at = #{now},
+            update_time = #{now}
+        WHERE turn_id = #{turnId}
+          AND status = 'QUEUED'
+          AND del_flag = '0'
+    </update>
+
+    <update id="updateLastSeq">
+        UPDATE knows_chat_turn
+        SET last_seq = #{lastSeq},
+            update_time = NOW(3)
+        WHERE turn_id = #{turnId}
+          AND last_seq &lt; #{lastSeq}
+          AND del_flag = '0'
+    </update>
+
+    <update id="finishTurn">
+        UPDATE knows_chat_turn
+        SET status = #{targetStatus},
+            active_session_lock = NULL,
+            round_num = #{roundNum},
+            intent = #{intent},
+            intent_source = #{intentSource},
+            intent_ms = #{intentMs},
+            last_seq = GREATEST(last_seq, #{lastSeq}),
+            assistant_content = #{assistantContent},
+            record_id = #{recordId},
+            question_score = #{questionScore},
+            suggestion = #{suggestion},
+            citations_json = #{citationsJson},
+            error_code = #{errorCode},
+            error_msg = #{errorMsg},
+            quota_settled = #{quotaSettled},
+            finished_at = #{now},
+            update_time = #{now}
+        WHERE turn_id = #{turnId}
+          AND status IN ('QUEUED', 'RUNNING')
+          AND del_flag = '0'
+    </update>
+</mapper>

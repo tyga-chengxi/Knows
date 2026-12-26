@@ -22,6 +22,7 @@ import com.ruoyi.knows.utils.AiStreamErrorSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -61,6 +62,10 @@ public class KnowsChatController extends BaseController {
     private final Executor aiSseExecutor;
     /** 心跳调度（复用若依框架 scheduledExecutorService，不动 AI 流式线程池） */
     private final ScheduledExecutorService scheduledExecutorService;
+
+    /** M2 兼容过渡开关：默认 true 保留旧 /knows/chat/send；M3 前端切新回合协议后关闭 */
+    @Value("${knows.chat.legacy-send-enabled:true}")
+    private boolean legacySendEnabled;
 
     public KnowsChatController(IKnowsChatService chatService,
                                IKnowsSessionService sessionService,
@@ -102,10 +107,13 @@ public class KnowsChatController extends BaseController {
         return success(data);
     }
 
-    /** ③ 发送消息（SSE 流式） */
+    /** ③ 发送消息（SSE 流式，M2 保留兼容过渡窗口并内切 AiGateway） */
     @PreAuthorize("@ss.hasPermi('knows:chat:send')")
     @PostMapping("/send")
     public SseEmitter send(@RequestBody Map<String, Object> body) {
+        if (!legacySendEnabled) {
+            throw new ServiceException("旧流式接口已下线，请升级至 /knows/sessions/{sessionId}/turns", 410);
+        }
         if (body == null) {
             throw new ServiceException("请求体不能为空", 400);
         }

@@ -63,6 +63,12 @@ public class KnowsChatRecord {
     /** 是否命中知识库（0未命中 1命中；NULL=本次未检索） */
     private Integer retrievalHit;
 
+    /** M2 关联回合ID（可空，兼容旧路径） */
+    private Long turnId;
+
+    /** M2 RAG 命中引用 JSON（可空） */
+    private String citationsJson;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date createdAt;
 }

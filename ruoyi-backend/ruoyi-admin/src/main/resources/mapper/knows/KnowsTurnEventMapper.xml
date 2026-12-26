@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.knows.mapper.KnowsTurnEventMapper">
+
+    <insert id="insertIgnore" parameterType="com.ruoyi.knows.domain.KnowsTurnEvent"
+            useGeneratedKeys="true" keyProperty="eventId">
+        INSERT IGNORE INTO knows_turn_event (
+            turn_id, seq, event_type, schema_version, payload_json, created_at
+        ) VALUES (
+            #{turnId}, #{seq}, #{eventType}, #{schemaVersion}, #{payloadJson}, #{createdAt}
+        )
+    </insert>
+
+    <select id="selectAfterSeq" resultType="com.ruoyi.knows.domain.KnowsTurnEvent">
+        SELECT event_id, turn_id, seq, event_type, schema_version, payload_json, created_at
+        FROM knows_turn_event
+        WHERE turn_id = #{turnId}
+          AND seq &gt; #{afterSeq}
+        ORDER BY seq ASC
+        LIMIT #{limit}
+    </select>
+
+    <delete id="deleteOlderThan">
+        DELETE FROM knows_turn_event
+        WHERE created_at &lt; #{cutoff}
+        ORDER BY event_id ASC
+        LIMIT #{limit}
+    </delete>
+</mapper>
