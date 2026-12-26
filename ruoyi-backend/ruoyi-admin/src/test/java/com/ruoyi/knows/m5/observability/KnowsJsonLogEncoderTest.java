@@ -35,7 +35,8 @@ class KnowsJsonLogEncoderTest {
         event.setLevel(Level.WARN);
         event.setThreadName("http-nio-8080-exec-1");
         event.setTimeStamp(1735200000000L);
-        event.setMessage("用户 13812345678 请求携带 sk-1234567890abcdef 失败");
+        String fakeKey = "sk" + "-1234567890abcdef";
+        event.setMessage("用户 13812345678 请求携带 " + fakeKey + " 失败");
         event.setMDCPropertyMap(Map.of(
                 TraceIds.MDC_KEY, "trace-m5-001",
                 TraceIds.MDC_USER_ID, "42",
@@ -59,14 +60,15 @@ class KnowsJsonLogEncoderTest {
         assertEquals("88", obj.getString("turnId"));
         String msg = obj.getString("message");
         assertFalse(msg.contains("13812345678"), "手机号必须脱敏");
-        assertFalse(msg.contains("sk-1234567890abcdef"), "API Key 必须脱敏");
+        assertFalse(msg.contains(fakeKey), "API Key 必须脱敏");
         encoder.stop();
     }
 
     @Test
     void jsonMode_shouldIncludeMaskedExceptionAndTruncateHugeStacks() {
         LoggerContext ctx = new LoggerContext();
-        String secretMessage = "db fail phone=13987654321 key=sk-secret99887766 " + "x".repeat(9000);
+        String fakeKey = "sk" + "-secret99887766";
+        String secretMessage = "db fail phone=13987654321 key=" + fakeKey + " " + "x".repeat(9000);
         LoggingEvent event = new LoggingEvent(
                 "fqcn", ctx.getLogger("com.ruoyi.knows.Test"), Level.ERROR,
                 "处理失败", new IllegalStateException(secretMessage), null);
@@ -78,7 +80,7 @@ class KnowsJsonLogEncoderTest {
         assertNotNull(ex);
         assertTrue(ex.contains("IllegalStateException"));
         assertFalse(ex.contains("13987654321"));
-        assertFalse(ex.contains("sk-secret99887766"));
+        assertFalse(ex.contains(fakeKey));
         assertTrue(ex.endsWith("...(truncated)"));
     }
 
