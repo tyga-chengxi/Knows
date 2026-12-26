@@ -295,6 +295,22 @@ cd vue/RuoYi-Vue3 && pnpm install && pnpm dev            # http://localhost:1024
    - 历史简历（`storage_provider=''`）在双读窗口内继续回落读取 `knows.resume.storePath` 旧目录，新上传简历统一落 `knows-resume` 私有桶。
    - 如需启用导出旁路归档，确保 `KNOWS_EXPORT_STORE_OBJECT=true`（Compose 默认开启，本地开发默认关闭）；Word 导出接口仍同步返回 `.docx` 流。
 
+### 3.3 M5 可观测叠层、分层限流、隔离压测与备份恢复（待 Docker/人工验证）
+
+1. **叠加启动可观测栈**（监控端口仅绑定 `127.0.0.1`，先在 `.env` 补齐 `GRAFANA_ADMIN_PASSWORD`、`MYSQL_EXPORTER_PASSWORD` 等占位符）：
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
+   ```
+   - `api` 与 `worker` 均在内网 `9090` 端口暴露 `/actuator/health` 与 `/actuator/prometheus`（`docker-compose.yml` 不发布 9090 宿主机端口，Nginx 对 `/prod-api/actuator` 返回 404）；
+   - 设置 `LOG_FORMAT=json` 后，应用日志切换为脱敏单行 JSON 并由 Promtail 采集至 Loki；Grafana 自动加载 5 块预置看板（`monitoring/grafana/dashboards/*.json`），Prometheus 加载 `monitoring/prometheus/alerts/knows-alerts.yml` 告警规则。
+2. **分层限流核验**：
+   - Nginx（`docker/nginx/nginx.conf`）按认证/AI/上传/常规 API/SSE 并发 5 区分层限流，超限返回 `429`；
+   - 后端 `KnowsRateLimiter` + `@KnowsRateLimit` 在 `redis-core` 执行原子 Lua 窗口限流（认证/验证码 fail-closed，普通业务 fail-open + 指标告警），超限返回 `429 RATE_LIMITED` 与 `Retry-After` 响应头。
+3. **隔离压测与备份恢复演练入口**：
+   - **k6 隔离压测**：见 `loadtest/k6/README.md`（覆盖 1000 在线 / 300 并发 SSE / 100 并发 AI 回合；仅限隔离环境 + Stub/Mock 上游，严禁消耗真实模型配额）；
+   - **全量备份与恢复演练**：`scripts/ops/backup-all.sh`（Linux/macOS）或 `scripts/ops/backup-all.ps1`（Windows）统一备份 MySQL + MinIO + Qdrant；`scripts/ops/restore-drill.sh` 执行隔离目标恢复演练并校验 RTO/RPO；
+   - **生产发布、回滚与告警应急 SOP**：详见 `docs/ops/PRODUCTION_RUNBOOK.md`。
+
 ---
 
 ## 4. 上线前检查清单（接下来的问题）

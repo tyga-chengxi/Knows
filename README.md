@@ -189,12 +189,15 @@ docs/                 DEPLOY 部署清单 · rag_eval 评测方法 · interview/
 - **定时任务**：`@Scheduled`（Quartz 在本项目是未启用的死代码：`ScheduleConfig` 全注释、`sys_job` 仅 3 条暂停的默认任务）；调度池 `size=2` 以避免周报生成把每 60 秒的提醒扫描堵住
 - **检索指标**：`knows_chat_record` 落 `intent`/`intent_ms`/`retrieve_ms`/`rerank_ms`/`retrieval_hit`，P95、命中率、分类调用占比均可直接 SQL 统计；token 指标用现成的 `token_usage`
 - **密钥**：一律环境变量，禁止提交含密钥的配置文件
-- **契约单一真源与漂移守卫**：`contracts/errors.yaml`、`contracts/events/turn-events.schema.json`、`contracts/generated/openapi.yaml` 为唯一真源，执行 `node scripts/generate-contracts.mjs` 同步产出 Java `KnowsErrorCode` 与 `packages/frontend-contracts/`（Web 通过 `@knows/contracts` 与未来小程序同源消费）；`node scripts/generate-contracts.mjs --check` 已纳入第 7 项静态守卫 `check-contracts-drift`
+- **契约单一真源与漂移守卫**：`contracts/errors.yaml`、`contracts/events/turn-events.schema.json`、`contracts/generated/openapi.yaml` 为唯一真源（含 M5 `429 RATE_LIMITED`，共 24 个错误码），执行 `node scripts/generate-contracts.mjs` 同步产出 Java `KnowsErrorCode` 与 `packages/frontend-contracts/`（Web 通过 `@knows/contracts` 与未来小程序同源消费）；`node scripts/generate-contracts.mjs --check` 已纳入第 7 项静态守卫 `check-contracts-drift`
 - **多端统一账号与双壳隔离**：Web C 端采用内存 Access Token + `HttpOnly` Refresh Cookie（`KNOWS_C_REFRESH`，强制 CSRF 头与同源检查）并运行在独立消费级路由 `/app/**`（role 5 登录后默认落 `/app/start`）；管理后台保留 `/index` 与 `/knows/**` 原 RuoYi 布局及独立受众 `knows-admin`；小程序通过 `X-Client-Type: mini_program` 在响应体收发 Refresh Token；过渡期保留旧 RuoYi JWT 兼容窗口（`knows.auth.legacy-token-enabled=true`）
+- **可观测与分层限流（M5）**：Actuator 仅在内网 `9090` 端口暴露 `/actuator/health` 与 `/actuator/prometheus`（`@Order(1)` 独立内网安全链零侵入原生 `SecurityConfig`，Nginx 对 `/prod-api/actuator` 强返 404）；`LOG_FORMAT=json|text` 支持一键切换脱敏单行 JSON 日志；Nginx 分层 `limit_req`/`limit_conn` 协同 `redis-core` Lua 分布式限流（认证/验证码 fail-closed，普通业务 fail-open 告警，超限返 `429 RATE_LIMITED` + `Retry-After`）
 
 ---
 
 ## 压测与验证
 
 - **RAG 检索压测**：见 [docs/rag_pressure_test.md](docs/rag_pressure_test.md)
+- **M5 隔离压测套件（k6）**：见 [loadtest/k6/README.md](loadtest/k6/README.md)（1000 在线 / 300 并发 SSE / 100 并发 AI 回合，仅限隔离环境与 Mock/Stub 上游，严禁烧真实模型配额）
+- **M5 可观测叠层、备份恢复与生产 Runbook**：监控编排见 [docker-compose.observability.yml](docker-compose.observability.yml)，备份恢复脚本见 [scripts/ops/backup-all.sh](scripts/ops/backup-all.sh) / [scripts/ops/restore-drill.sh](scripts/ops/restore-drill.sh)，完整上线/回滚/应急处置见 [docs/ops/PRODUCTION_RUNBOOK.md](docs/ops/PRODUCTION_RUNBOOK.md)
 - 越权/串话/限流回归清单：见各阶段交付总结（Tester 环节执行）
