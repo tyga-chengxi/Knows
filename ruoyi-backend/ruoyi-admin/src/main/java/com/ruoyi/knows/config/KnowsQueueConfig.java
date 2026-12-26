@@ -5,7 +5,7 @@ import com.ruoyi.knows.queue.TaskStream;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Configuration;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -18,7 +18,7 @@ import java.util.UUID;
  * <p>消费者名缺省取 HOSTNAME 或 worker 加随机后缀，支持水平扩副本不冲突；
  * 流并发度按 {@link TaskStream} 解析，缺省 resume=2、weekly=1。</p>
  */
-@Component
+@Configuration
 @ConfigurationProperties(prefix = "knows.queue")
 @Data
 public class KnowsQueueConfig {

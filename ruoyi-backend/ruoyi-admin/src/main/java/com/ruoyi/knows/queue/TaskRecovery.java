@@ -248,6 +248,11 @@ public class TaskRecovery {
                 if (Thread.currentThread().isInterrupted()) {
                     return;
                 }
+                if (TaskQueueSupport.isNoGroup(e)) {
+                    log.debug("Stream 或消费组尚未初始化，跳过 Pending 回收: stream={}, group={}",
+                            stream.streamKey(), group);
+                    continue;
+                }
                 log.warn("Pending 消息回收失败: stream={}, err={}", stream.streamKey(), e.toString());
             }
         }

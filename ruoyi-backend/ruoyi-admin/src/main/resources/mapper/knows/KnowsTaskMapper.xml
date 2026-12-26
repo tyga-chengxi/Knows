@@ -40,6 +40,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             update_time = #{now}
         WHERE task_id = #{taskId}
           AND del_flag = '0'
+          AND attempt_count &lt; max_attempts
           AND (status = 'QUEUED'
                OR (status = 'RUNNING' AND (lease_expires_at IS NULL OR lease_expires_at &lt; #{now})))
     </update>

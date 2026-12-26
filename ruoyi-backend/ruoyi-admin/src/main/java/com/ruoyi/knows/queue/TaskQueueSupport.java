@@ -7,11 +7,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.data.redis.connection.stream.MapRecord;
+import org.springframework.data.redis.connection.stream.ReadOffset;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 /**
  * M1 队列公共支撑：消息字段转换、错误摘要、DLQ 投递与 XACK 等无状态工具，
@@ -42,10 +44,18 @@ final class TaskQueueSupport {
     }
 
     static boolean isBusyGroup(Throwable error) {
+        return containsMessageToken(error, "BUSYGROUP");
+    }
+
+    static boolean isNoGroup(Throwable error) {
+        return containsMessageToken(error, "NOGROUP");
+    }
+
+    private static boolean containsMessageToken(Throwable error, String token) {
         Throwable current = error;
         while (current != null) {
             String message = current.getMessage();
-            if (message != null && message.toUpperCase(Locale.ROOT).contains("BUSYGROUP")) {
+            if (message != null && message.toUpperCase(Locale.ROOT).contains(token)) {
                 return true;
             }
             current = current.getCause();
@@ -157,5 +167,34 @@ final class TaskQueueSupport {
         } catch (Exception e) {
             log.warn("XACK 失败，留待恢复流程清理: stream={}, recordId={}, err={}", streamKey, recordId, e.toString());
         }
+    }
+
+    static void ensureGroup(StringRedisTemplate coreTemplate, String streamKey, String group) {
+        try {
+            coreTemplate.opsForStream().createGroup(streamKey, ReadOffset.from("0-0"), group);
+        } catch (Exception e) {
+            if (!isBusyGroup(e)) {
+                throw e instanceof RuntimeException ? (RuntimeException) e : new IllegalStateException(e);
+            }
+        }
+    }
+
+    static TaskContext buildContext(KnowsTask task, int attemptNo, String traceId,
+                                    String workerId, BooleanSupplier cancellationCheck) {
+        return TaskContext.builder()
+                .taskId(task.getTaskId())
+                .taskKey(task.getTaskKey())
+                .taskType(task.getTaskType())
+                .stream(TaskStream.fromStreamKey(task.getStreamKey()))
+                .bizType(task.getBizType())
+                .bizId(task.getBizId())
+                .userId(task.getUserId())
+                .payload(task.getPayload())
+                .traceId(traceId)
+                .attemptCount(attemptNo)
+                .maxAttempts(task.getMaxAttempts() == null ? TaskTypes.DEFAULT_MAX_ATTEMPTS : task.getMaxAttempts())
+                .workerId(workerId)
+                .cancellationCheck(cancellationCheck)
+                .build();
     }
 }

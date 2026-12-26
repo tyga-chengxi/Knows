@@ -125,39 +125,51 @@ public class TaskStreamConsumer {
                 acknowledge(stream.streamKey(), recordId);
                 return;
             }
-            int attemptNo = (task.getAttemptCount() == null ? 0 : task.getAttemptCount()) + 1;
-            if (!claimAndStartAttempt(task, attemptNo, traceId)) {
+            KnowsTask claimed = claimAndStartAttempt(taskId, traceId);
+            if (claimed == null) {
                 KnowsTask latest = taskMapper.selectById(taskId);
                 if (latest == null || TaskQueueSupport.isTerminal(latest)) {
                     acknowledge(stream.streamKey(), recordId);
                 } else {
-                    log.info("任务租约仍被占用，保留消息未确认: taskId={}, recordId={}", taskId, recordId);
+                    log.info("任务租约仍被占用或待恢复，保留消息未确认: taskId={}, recordId={}", taskId, recordId);
                 }
                 return;
             }
-            executeClaimed(stream, recordId, task, attemptNo, traceId);
+            int attemptNo = claimed.getAttemptCount() == null ? 1 : claimed.getAttemptCount();
+            executeClaimed(stream, recordId, claimed, attemptNo, traceId);
         } catch (Exception e) {
             log.error("任务消息处理异常，保留消息未确认: stream={}, recordId={}, taskId={}, err={}",
                     stream.streamKey(), recordId, taskId, TaskQueueSupport.summarize(e));
         }
     }
 
-    private boolean claimAndStartAttempt(KnowsTask task, int attemptNo, String traceId) {
+    private KnowsTask claimAndStartAttempt(Long taskId, String traceId) {
         Date now = new Date();
         Date leaseUntil = new Date(now.getTime() + leaseTtlMs());
-        Boolean claimed = transactionTemplate.execute(status -> {
-            int updated = taskMapper.claimLease(task.getTaskId(), workerName(), leaseUntil, now);
+        return transactionTemplate.execute(status -> {
+            int updated = taskMapper.claimLease(taskId, workerName(), leaseUntil, now);
             if (updated != 1) {
-                return false;
+                return null;
             }
-            attemptMapper.insertStart(task.getTaskId(), attemptNo, workerName(), now, traceId);
-            return true;
+            KnowsTask claimed = taskMapper.selectById(taskId);
+            if (claimed == null) {
+                return null;
+            }
+            int attemptNo = claimed.getAttemptCount() == null ? 1 : claimed.getAttemptCount();
+            if (attemptNo > 1) {
+                attemptMapper.markFinished(taskId, attemptNo - 1, "FAILED", "租约过期被其他worker接管", now);
+            }
+            attemptMapper.insertStart(taskId, attemptNo, workerName(), now, traceId);
+            return claimed;
         });
-        return Boolean.TRUE.equals(claimed);
     }
 
     private void executeClaimed(TaskStream stream, String recordId, KnowsTask task, int attemptNo, String traceId) {
-        TaskContext ctx = buildContext(task, attemptNo, traceId);
+        TaskContext ctx = TaskQueueSupport.buildContext(task, attemptNo, traceId, workerName(),
+                () -> {
+                    KnowsTask current = taskMapper.selectById(task.getTaskId());
+                    return current == null || TaskStatus.CANCELLED.name().equals(current.getStatus());
+                });
         TaskHandler handler = null;
         String previousTrace = MDC.get(TraceIds.MDC_KEY);
         String previousTaskId = MDC.get("taskId");
@@ -255,36 +267,8 @@ public class TaskStreamConsumer {
         }
         acknowledge(stream.streamKey(), recordId);
     }
-    private TaskContext buildContext(KnowsTask task, int attemptNo, String traceId) {
-        Long taskId = task.getTaskId();
-        return TaskContext.builder()
-                .taskId(taskId)
-                .taskKey(task.getTaskKey())
-                .taskType(task.getTaskType())
-                .stream(TaskStream.fromStreamKey(task.getStreamKey()))
-                .bizType(task.getBizType())
-                .bizId(task.getBizId())
-                .userId(task.getUserId())
-                .payload(task.getPayload())
-                .traceId(traceId)
-                .attemptCount(attemptNo)
-                .maxAttempts(task.getMaxAttempts() == null ? TaskTypes.DEFAULT_MAX_ATTEMPTS : task.getMaxAttempts())
-                .workerId(workerName())
-                .cancellationCheck(() -> {
-                    KnowsTask current = taskMapper.selectById(taskId);
-                    return current == null || TaskStatus.CANCELLED.name().equals(current.getStatus());
-                })
-                .build();
-    }
-
     private void ensureGroup(String streamKey) {
-        try {
-            coreTemplate.opsForStream().createGroup(streamKey, ReadOffset.from("0-0"), groupName());
-        } catch (Exception e) {
-            if (!TaskQueueSupport.isBusyGroup(e)) {
-                throw e instanceof RuntimeException ? (RuntimeException) e : new IllegalStateException(e);
-            }
-        }
+        TaskQueueSupport.ensureGroup(coreTemplate, streamKey, groupName());
     }
 
     private void acknowledge(String streamKey, String recordId) {

@@ -61,6 +61,7 @@ public class KnowsCoreRedisConfig {
     }
 
     @Bean
+    @Primary
     public StringRedisTemplate stringRedisTemplate(
             @Qualifier("cacheRedisConnectionFactory") LettuceConnectionFactory cacheFactory) {
         return buildStringRedisTemplate(cacheFactory);

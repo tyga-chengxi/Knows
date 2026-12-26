@@ -1,10 +1,12 @@
 package com.ruoyi.knows.queue;
 
+import com.ruoyi.knows.common.logging.TraceIds;
 import com.ruoyi.knows.config.KnowsQueueConfig;
 import com.ruoyi.knows.domain.KnowsTaskOutbox;
 import com.ruoyi.knows.mapper.KnowsTaskOutboxMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -60,8 +62,14 @@ public class TaskOutboxRelay {
         int published = 0;
         for (KnowsTaskOutbox outbox : pending) {
             int retryCount = outbox.getRetryCount() == null ? 0 : outbox.getRetryCount();
+            String previousTrace = MDC.get(TraceIds.MDC_KEY);
+            String previousTaskId = MDC.get("taskId");
+            if (outbox.getTaskId() != null) {
+                MDC.put("taskId", String.valueOf(outbox.getTaskId()));
+            }
             try {
                 TaskEnvelope envelope = codec.decode(outbox.getPayload());
+                MDC.put(TraceIds.MDC_KEY, TaskQueueSupport.resolveTraceId(envelope, null));
                 coreTemplate.opsForStream().add(outbox.getStreamKey(), codec.toStreamFields(envelope));
                 outboxMapper.markPublished(outbox.getOutboxId(), new Date());
                 published++;
@@ -79,6 +87,8 @@ public class TaskOutboxRelay {
                     log.warn("Outbox 投递失败，退避重试: outboxId={}, taskId={}, stream={}, retryCount={}, err={}",
                             outbox.getOutboxId(), outbox.getTaskId(), outbox.getStreamKey(), nextRetry, error);
                 }
+            } finally {
+                TaskQueueSupport.restoreMdc(previousTrace, previousTaskId);
             }
         }
         if (published > 0) {
