@@ -173,6 +173,38 @@ knows:
   # 导出对象旁路归档开关：本地默认关，Compose 预发/生产可设 true
   export:
     store-object: ${KNOWS_EXPORT_STORE_OBJECT:false}
+  # M3 统一契约配置
+  contract:
+    envelope-v2-enabled: ${KNOWS_CONTRACT_ENVELOPE_V2:true}
+  # M3 多端统一账号与服务端会话撤销（保障本地零外部短信/微信凭据可启动）
+  auth:
+    # 兼容旧版 RuoYi JWT 过渡开关（M3 默认开启，切流稳定后再关闭）
+    legacy-token-enabled: ${KNOWS_AUTH_LEGACY_TOKEN_ENABLED:true}
+    access-ttl-seconds: ${KNOWS_AUTH_ACCESS_TTL_SECONDS:900}
+    refresh-ttl-seconds: ${KNOWS_AUTH_REFRESH_TTL_SECONDS:604800}
+    refresh-absolute-ttl-seconds: ${KNOWS_AUTH_REFRESH_ABS_TTL_SECONDS:2592000}
+    max-sessions-per-user: ${KNOWS_AUTH_MAX_SESSIONS_PER_USER:5}
+    cookie-secure: ${KNOWS_AUTH_COOKIE_SECURE:false}
+    cookie-same-site: ${KNOWS_AUTH_COOKIE_SAME_SITE:Lax}
+    cookie-path: ${KNOWS_AUTH_COOKIE_PATH:/}
+    web-refresh-cookie-name: ${KNOWS_AUTH_WEB_COOKIE:KNOWS_C_REFRESH}
+    admin-refresh-cookie-name: ${KNOWS_AUTH_ADMIN_COOKIE:KNOWS_ADMIN_REFRESH}
+    sms:
+      # stub（本地开发/测试安全桩，生产禁用）| aliyun（生产经环境变量切换）
+      provider: ${KNOWS_SMS_PROVIDER:stub}
+      code-ttl-seconds: ${KNOWS_SMS_CODE_TTL_SECONDS:300}
+      send-cooldown-seconds: ${KNOWS_SMS_COOLDOWN_SECONDS:60}
+      max-daily-per-phone: ${KNOWS_SMS_MAX_DAILY_PHONE:10}
+      max-daily-per-ip: ${KNOWS_SMS_MAX_DAILY_IP:30}
+      sign-name: ${SMS_SIGN_NAME:}
+      template-code: ${SMS_TEMPLATE_CODE:}
+      access-key-id: ${SMS_ACCESS_KEY_ID:}
+      access-key-secret: ${SMS_ACCESS_KEY_SECRET:}
+    wechat:
+      # stub（本地开发/测试桩）| wechat_mp（生产换取 openid/unionid 与手机号）
+      provider: ${KNOWS_WX_MP_PROVIDER:stub}
+      app-id: ${WX_MP_APP_ID:}
+      app-secret: ${WX_MP_APP_SECRET:}
 
 # 开发环境配置
 server:

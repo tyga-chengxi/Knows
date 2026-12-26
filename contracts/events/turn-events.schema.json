@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://knows.local/contracts/events/turn-events.schema.json",
+  "title": "KnowsTurnEventEnvelope",
+  "description": "Knows M2/M3 Web 可续传 SSE 与小程序自适应轮询统一事件协议（与 TurnEventType.java 一一对齐）",
+  "schemaVersion": 1,
+  "type": "object",
+  "required": ["turnId", "seq", "schemaVersion", "type", "payload", "timestampMs"],
+  "properties": {
+    "turnId": { "type": "integer", "minimum": 1 },
+    "seq": { "type": "integer", "minimum": 0 },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "type": {
+      "type": "string",
+      "enum": [
+        "turn.started",
+        "intent",
+        "citation",
+        "delta",
+        "score",
+        "usage",
+        "heartbeat",
+        "error",
+        "done"
+      ]
+    },
+    "payload": { "type": "object" },
+    "timestampMs": { "type": "integer", "minimum": 1 }
+  },
+  "events": [
+    {
+      "enumName": "TURN_STARTED",
+      "eventName": "turn.started",
+      "terminal": false,
+      "description": "回合开始执行",
+      "payloadFields": {
+        "turnId": { "type": "integer", "required": false },
+        "sessionId": { "type": "string", "required": false }
+      }
+    },
+    {
+      "enumName": "INTENT",
+      "eventName": "intent",
+      "terminal": false,
+      "description": "意图路由结果（先于正文到达）",
+      "payloadFields": {
+        "intent": { "type": "string", "required": true },
+        "source": { "type": "string", "required": false },
+        "latencyMs": { "type": "number", "required": false }
+      }
+    },
+    {
+      "enumName": "CITATION",
+      "eventName": "citation",
+      "terminal": false,
+      "description": "RAG 检索命中引用列表",
+      "payloadFields": {
+        "citations": { "type": "array", "required": true }
+      }
+    },
+    {
+      "enumName": "DELTA",
+      "eventName": "delta",
+      "terminal": false,
+      "description": "流式正文增量片段",
+      "payloadFields": {
+        "content": { "type": "string", "required": true }
+      }
+    },
+    {
+      "enumName": "SCORE",
+      "eventName": "score",
+      "terminal": false,
+      "description": "单题静默评分与建议（仅 ANSWER 轮）",
+      "payloadFields": {
+        "questionScore": { "type": "number", "required": false },
+        "suggestion": { "type": "string", "required": false }
+      }
+    },
+    {
+      "enumName": "USAGE",
+      "eventName": "usage",
+      "terminal": false,
+      "description": "本轮模型用量计量",
+      "payloadFields": {
+        "promptTokens": { "type": "integer", "required": false },
+        "completionTokens": { "type": "integer", "required": false },
+        "totalTokens": { "type": "integer", "required": false },
+        "estimated": { "type": "boolean", "required": false }
+      }
+    },
+    {
+      "enumName": "HEARTBEAT",
+      "eventName": "heartbeat",
+      "terminal": false,
+      "description": "15s 具名心跳保活事件",
+      "payloadFields": {
+        "serverTimeMs": { "type": "integer", "required": false },
+        "lastSeq": { "type": "integer", "required": false }
+      }
+    },
+    {
+      "enumName": "ERROR",
+      "eventName": "error",
+      "terminal": true,
+      "description": "终态错误事件（含稳定错误码与 traceId）",
+      "payloadFields": {
+        "code": { "type": "string", "required": true },
+        "message": { "type": "string", "required": true },
+        "traceId": { "type": "string", "required": false }
+      }
+    },
+    {
+      "enumName": "DONE",
+      "eventName": "done",
+      "terminal": true,
+      "description": "终态完成事件（含状态、recordId、是否结束会话）",
+      "payloadFields": {
+        "status": { "type": "string", "required": true },
+        "recordId": { "type": "integer", "required": false },
+        "ended": { "type": "boolean", "required": false },
+        "cancelled": { "type": "boolean", "required": false },
+        "message": { "type": "string", "required": false }
+      }
+    }
+  ]
+}

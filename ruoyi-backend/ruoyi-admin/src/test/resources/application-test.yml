@@ -23,6 +23,13 @@ knows:
       fallback-enabled: false
     budget:
       enabled: false
+  auth:
+    legacy-token-enabled: true
+    cookie-secure: false
+    sms:
+      provider: stub
+    wechat:
+      provider: stub
 
 spring:
   datasource:

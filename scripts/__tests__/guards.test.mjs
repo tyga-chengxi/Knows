@@ -10,6 +10,8 @@ import { checkDocLinks, REQUIRED_RULE_FILES } from '../check-doc-links.mjs';
 import { checkAgentsSize, AGENTS_MAX_BYTES } from '../check-agents-size.mjs';
 import { checkQuarantine } from '../check-quarantine.mjs';
 import { checkRbacConsistency } from '../check-rbac-consistency.mjs';
+import { generateContracts } from '../generate-contracts.mjs';
+import { checkContractsDrift } from '../check-contracts-drift.mjs';
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knows-guards-'));
@@ -370,6 +372,105 @@ describe('6. check-rbac-consistency 守卫正反例', () => {
       assert.ok(res.issues.some((i) => i.includes('knows:ghost:vue') && i.includes('未在')));
       assert.ok(res.issues.some((i) => i.includes('knows:ghost:route') && i.includes('未在')));
       assert.ok(res.issues.some((i) => i.includes('knows/missing/index') && i.includes('视图文件不存在')));
+    });
+  });
+});
+
+describe('7. check-contracts-drift 守卫正反例', () => {
+  const sampleErrorsYaml = [
+    'version: 1',
+    'errors:',
+    '  - code: VALIDATION_FAILED',
+    '    httpStatus: 400',
+    '    category: client',
+    '    retryable: false',
+    '    alert: false',
+    '    userMessage: "请求参数非法"',
+    '  - code: INTERNAL_ERROR',
+    '    httpStatus: 500',
+    '    category: system',
+    '    retryable: true',
+    '    alert: true',
+    '    userMessage: "系统繁忙"',
+  ].join('\n');
+
+  const sampleEventSchema = JSON.stringify(
+    {
+      schemaVersion: 1,
+      events: [
+        { enumName: 'DELTA', eventName: 'delta', terminal: false },
+        { enumName: 'DONE', eventName: 'done', terminal: true },
+      ],
+    },
+    null,
+    2
+  );
+
+  const sampleOpenApi = [
+    'openapi: 3.0.3',
+    'paths:',
+    '  /knows/turns/{turnId}:',
+    '    get:',
+    '      operationId: getChatTurnSnapshot',
+  ].join('\n');
+
+  const sampleTurnEventJava = [
+    'package com.ruoyi.knows.turn;',
+    'public enum TurnEventType {',
+    '  DELTA("delta", false),',
+    '  DONE("done", true);',
+    '}',
+  ].join('\n');
+
+  it('正例：真源与生成物一致、后端引用合法且事件枚举对齐时通过', () => {
+    withTempDir((dir) => {
+      writeRel(dir, 'contracts/errors.yaml', sampleErrorsYaml);
+      writeRel(dir, 'contracts/events/turn-events.schema.json', sampleEventSchema);
+      writeRel(dir, 'contracts/generated/openapi.yaml', sampleOpenApi);
+      writeRel(
+        dir,
+        'ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/turn/TurnEventType.java',
+        sampleTurnEventJava
+      );
+      writeRel(
+        dir,
+        'ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/contract/SampleUsage.java',
+        'class SampleUsage { Object x = KnowsErrorCode.VALIDATION_FAILED; }'
+      );
+      generateContracts({ rootDir: dir, check: false });
+
+      const res = checkContractsDrift({ rootDir: dir });
+      assert.equal(res.ok, true, JSON.stringify(res.issues));
+      assert.equal(res.errorCodeCount, 2);
+      assert.equal(res.eventCount, 2);
+      assert.equal(res.endpointCount, 1);
+    });
+  });
+
+  it('反例：拦截生成物漂移、未登记错误码引用及事件枚举不一致', () => {
+    withTempDir((dir) => {
+      writeRel(dir, 'contracts/errors.yaml', sampleErrorsYaml);
+      writeRel(dir, 'contracts/events/turn-events.schema.json', sampleEventSchema);
+      writeRel(dir, 'contracts/generated/openapi.yaml', sampleOpenApi);
+      writeRel(
+        dir,
+        'ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/turn/TurnEventType.java',
+        sampleTurnEventJava.replace('DONE("done", true);', 'DONE("done", true),\n  EXTRA("extra", false);')
+      );
+      writeRel(
+        dir,
+        'ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/contract/BadUsage.java',
+        'class BadUsage { Object x = KnowsErrorCode.UNREGISTERED_GHOST; }'
+      );
+      generateContracts({ rootDir: dir, check: false });
+      // 人为破坏生成物模拟漂移
+      writeRel(dir, 'packages/frontend-contracts/errors.js', '// manually tampered\n');
+
+      const res = checkContractsDrift({ rootDir: dir });
+      assert.equal(res.ok, false);
+      assert.ok(res.issues.some((i) => i.includes('packages/frontend-contracts/errors.js') && i.includes('漂移')));
+      assert.ok(res.issues.some((i) => i.includes('UNREGISTERED_GHOST')));
+      assert.ok(res.issues.some((i) => i.includes('extra')));
     });
   });
 });

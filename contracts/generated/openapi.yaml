@@ -1,0 +1,180 @@
+openapi: 3.0.3
+info:
+  title: Knows Multi-Client API Contract
+  version: "3.0.0"
+  description: Deterministic OpenAPI baseline for Knows Web, Admin, and Mini-Program clients.
+paths:
+  /knows/ai/usage/summary:
+    get:
+      operationId: getAiUsageSummary
+      summary: Query AI token usage and cost summary (role 1/3)
+      tags: [ai-usage]
+      responses:
+        "200":
+          description: Usage summary
+  /knows/auth/login/password:
+    post:
+      operationId: loginByPassword
+      summary: Login by phone/username and password
+      tags: [auth]
+      responses:
+        "200":
+          description: Authenticated session
+  /knows/auth/login/phone:
+    post:
+      operationId: loginByPhoneCode
+      summary: Login or register by phone SMS code
+      tags: [auth]
+      responses:
+        "200":
+          description: Authenticated session
+  /knows/auth/logout:
+    post:
+      operationId: logoutSession
+      summary: Revoke current server-side session
+      tags: [auth]
+      responses:
+        "200":
+          description: Logged out
+  /knows/auth/phone/bind:
+    post:
+      operationId: bindPhone
+      summary: Bind or rebind verified phone number
+      tags: [auth]
+      responses:
+        "200":
+          description: Phone bound
+  /knows/auth/refresh:
+    post:
+      operationId: refreshAuthSession
+      summary: Rotate refresh token and issue new access token
+      tags: [auth]
+      responses:
+        "200":
+          description: Refreshed tokens
+  /knows/auth/sessions:
+    get:
+      operationId: listAuthSessions
+      summary: List current user active device sessions
+      tags: [auth]
+      responses:
+        "200":
+          description: Active sessions
+  /knows/auth/sessions/revoke-all:
+    post:
+      operationId: revokeAllAuthSessions
+      summary: Revoke all sessions for current user and disconnect SSE
+      tags: [auth]
+      responses:
+        "200":
+          description: All sessions revoked
+  /knows/auth/sessions/{sessionId}:
+    delete:
+      operationId: revokeSingleAuthSession
+      summary: Revoke one device session
+      tags: [auth]
+      responses:
+        "200":
+          description: Session revoked
+  /knows/auth/sms/send:
+    post:
+      operationId: sendSmsCode
+      summary: Send rate-limited SMS verification code
+      tags: [auth]
+      responses:
+        "200":
+          description: Code sent
+  /knows/auth/wx/login:
+    post:
+      operationId: loginByWeChatCode
+      summary: Exchange WeChat code for session
+      tags: [auth]
+      responses:
+        "200":
+          description: Authenticated or bind-required response
+  /knows/knowledge/documents:
+    get:
+      operationId: listKnowledgeDocuments
+      summary: List RAG document async ingest status
+      tags: [knowledge]
+      responses:
+        "200":
+          description: Document page
+  /knows/knowledge/documents/{docId}/retry:
+    post:
+      operationId: retryKnowledgeDocument
+      summary: Retry failed RAG document ingest
+      tags: [knowledge]
+      responses:
+        "200":
+          description: Retry submitted
+  /knows/knowledge/reconcile:
+    post:
+      operationId: reconcileRagIndex
+      summary: Trigger MySQL-Qdrant vector reconciliation
+      tags: [knowledge]
+      responses:
+        "200":
+          description: Reconcile report
+  /knows/rag/eval:
+    post:
+      operationId: runRagEval
+      summary: Execute offline RAG evaluation
+      tags: [rag-eval]
+      responses:
+        "200":
+          description: Eval result
+  /knows/rag/eval/gate:
+    post:
+      operationId: checkRagEvalGate
+      summary: Evaluate RAG release gate thresholds
+      tags: [rag-eval]
+      responses:
+        "200":
+          description: Gate decision
+  /knows/sessions/{sessionId}/turns:
+    post:
+      operationId: submitChatTurn
+      summary: Submit idempotent chat turn (returns 202 Accepted)
+      tags: [turns]
+      responses:
+        "202":
+          description: Turn accepted
+  /knows/turns/{turnId}:
+    get:
+      operationId: getChatTurnSnapshot
+      summary: Query chat turn snapshot
+      tags: [turns]
+      responses:
+        "200":
+          description: Turn snapshot
+  /knows/turns/{turnId}/cancel:
+    post:
+      operationId: cancelChatTurn
+      summary: Collaboratively cancel active chat turn
+      tags: [turns]
+      responses:
+        "200":
+          description: Cancel acknowledged
+  /knows/turns/{turnId}/events:
+    get:
+      operationId: streamOrPollTurnEvents
+      summary: Subscribe SSE or poll incremental turn events
+      tags: [turns]
+      responses:
+        "200":
+          description: SSE stream or poll payload
+components:
+  schemas:
+    ApiErrorResponse:
+      type: object
+      required: [code, message, traceId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          nullable: true
+        traceId:
+          type: string

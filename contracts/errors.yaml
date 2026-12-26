@@ -1,0 +1,167 @@
+# Knows 统一错误码目录（唯一真源）
+# 修改本文件后必须执行: node scripts/generate-contracts.mjs
+# 守卫 check-contracts-drift 会自动校验生成物零漂移与前后端全覆盖。
+
+version: 1
+
+errors:
+  - code: VALIDATION_FAILED
+    httpStatus: 400
+    category: client
+    retryable: false
+    alert: false
+    userMessage: "请求参数不合法，请检查输入后重试"
+
+  - code: AUTH_REQUIRED
+    httpStatus: 401
+    category: auth
+    retryable: false
+    alert: false
+    userMessage: "登录状态已失效，请重新登录"
+
+  - code: AUTH_TOKEN_EXPIRED
+    httpStatus: 401
+    category: auth
+    retryable: true
+    alert: false
+    userMessage: "登录凭证已过期，正在尝试刷新会话"
+
+  - code: AUTH_SESSION_REVOKED
+    httpStatus: 401
+    category: auth
+    retryable: false
+    alert: false
+    userMessage: "当前设备登录态已被撤销，请重新登录"
+
+  - code: AUTH_REFRESH_REPLAY
+    httpStatus: 401
+    category: auth
+    retryable: false
+    alert: true
+    userMessage: "检测到会话异常续期，已安全下线，请重新登录"
+
+  - code: AUTH_AUDIENCE_MISMATCH
+    httpStatus: 403
+    category: auth
+    retryable: false
+    alert: true
+    userMessage: "当前端凭证无权访问该接口"
+
+  - code: AUTH_SMS_RATE_LIMITED
+    httpStatus: 429
+    category: auth
+    retryable: true
+    alert: false
+    userMessage: "验证码发送过于频繁，请稍后再试"
+
+  - code: AUTH_SMS_CODE_INVALID
+    httpStatus: 400
+    category: auth
+    retryable: false
+    alert: false
+    userMessage: "短信验证码错误或已过期，请重新获取"
+
+  - code: AUTH_PHONE_CONFLICT
+    httpStatus: 409
+    category: auth
+    retryable: false
+    alert: false
+    userMessage: "该手机号已被其他账号绑定"
+
+  - code: AUTH_EXTERNAL_BOUND
+    httpStatus: 409
+    category: auth
+    retryable: false
+    alert: false
+    userMessage: "该外部身份已绑定其他账号，请先解绑"
+
+  - code: PERM_DENIED
+    httpStatus: 403
+    category: permission
+    retryable: false
+    alert: false
+    userMessage: "没有权限执行该操作，请联系管理员授权"
+
+  - code: RESOURCE_NOT_FOUND
+    httpStatus: 404
+    category: client
+    retryable: false
+    alert: false
+    userMessage: "请求的资源不存在或已删除"
+
+  - code: QUOTA_EXCEEDED
+    httpStatus: 403
+    category: quota
+    retryable: false
+    alert: false
+    userMessage: "当前角色使用配额已达上限，请明日或下月再试"
+
+  - code: TURN_CONFLICT
+    httpStatus: 409
+    category: turn
+    retryable: true
+    alert: false
+    userMessage: "当前会话已有正在生成的回复，请等待完成或先停止生成"
+
+  - code: TURN_CANCELLED
+    httpStatus: 499
+    category: turn
+    retryable: false
+    alert: false
+    userMessage: "已停止本轮回答生成"
+
+  - code: AI_BUDGET_EXCEEDED
+    httpStatus: 429
+    category: ai
+    retryable: true
+    alert: true
+    userMessage: "平台 AI 服务额度暂已达上限，请稍后再试"
+
+  - code: AI_CONCURRENCY_LIMITED
+    httpStatus: 429
+    category: ai
+    retryable: true
+    alert: false
+    userMessage: "当前 AI 请求较多，请稍后重试"
+
+  - code: AI_UPSTREAM_TIMEOUT
+    httpStatus: 504
+    category: ai
+    retryable: true
+    alert: true
+    userMessage: "AI 响应超时，请点击重试"
+
+  - code: AI_UPSTREAM_UNAVAILABLE
+    httpStatus: 503
+    category: ai
+    retryable: true
+    alert: true
+    userMessage: "AI 服务暂时不可用，请稍后重试"
+
+  - code: AI_UPSTREAM_ERROR
+    httpStatus: 502
+    category: ai
+    retryable: true
+    alert: true
+    userMessage: "AI 服务开小差了，请点击重试"
+
+  - code: AI_MID_STREAM_FAILED
+    httpStatus: 502
+    category: ai
+    retryable: true
+    alert: true
+    userMessage: "回复生成中途中断，请点击重试本轮"
+
+  - code: RAG_DEGRADED
+    httpStatus: 200
+    category: rag
+    retryable: false
+    alert: true
+    userMessage: "知识库检索已自动降级为关键词模式"
+
+  - code: INTERNAL_ERROR
+    httpStatus: 500
+    category: system
+    retryable: true
+    alert: true
+    userMessage: "系统繁忙，请稍后重试"

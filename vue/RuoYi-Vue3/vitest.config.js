@@ -4,7 +4,8 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@knows/contracts': fileURLToPath(new URL('../../packages/frontend-contracts', import.meta.url))
     }
   },
   test: {

@@ -6,6 +6,7 @@ import { checkDocLinks, MAX_PENDING_OBSERVATIONS } from './check-doc-links.mjs';
 import { checkAgentsSize } from './check-agents-size.mjs';
 import { checkQuarantine, MAX_QUARANTINE_COUNT } from './check-quarantine.mjs';
 import { checkRbacConsistency } from './check-rbac-consistency.mjs';
+import { checkContractsDrift } from './check-contracts-drift.mjs';
 
 export function runAllGuards({ rootDir = process.cwd() } = {}) {
   const totalStart = performance.now();
@@ -40,6 +41,12 @@ export function runAllGuards({ rootDir = process.cwd() } = {}) {
       run: () => checkRbacConsistency({ rootDir }),
       summary: (r) =>
         `控制器 ${r.controllerCount} 个 / 映射方法 ${r.mappingMethodCount} 个，SQL 权限 ${r.sqlPermCount} 项，组件 ${r.sqlComponentCount} 个`,
+    },
+    {
+      name: 'check-contracts-drift',
+      run: () => checkContractsDrift({ rootDir }),
+      summary: (r) =>
+        `生成物 ${r.generatedCount} 份零漂移，错误码 ${r.errorCodeCount} / 事件 ${r.eventCount} / 端点 ${r.endpointCount}`,
     },
   ];
 
