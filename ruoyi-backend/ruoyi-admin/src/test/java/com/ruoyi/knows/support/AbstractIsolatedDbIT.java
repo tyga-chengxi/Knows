@@ -48,7 +48,7 @@ public abstract class AbstractIsolatedDbIT {
 
     protected static final String REDIS_PORT = "6379";
 
-    /** 按顺序初始化的 9 份 SQL（不含诊断脚本 knows_diagnose_20260929.sql） */
+    /** 按顺序初始化的 12 份 SQL（不含诊断脚本 knows_diagnose_20260929.sql） */
     private static final String[] SCHEMA_SQL_FILES = {
             "knows_deploy_20260825.sql",
             "knows_202609_vector.sql",
@@ -58,7 +58,10 @@ public abstract class AbstractIsolatedDbIT {
             "knows_notify_20260914.sql",
             "knows_rbac_visitor_20261225.sql",
             "knows_m1_task_queue_20261226.sql",
-            "knows_m1_object_storage_20261226.sql"
+            "knows_m1_object_storage_20261226.sql",
+            "knows_m2_ai_gateway_20261226.sql",
+            "knows_m2_turn_sse_20261226.sql",
+            "knows_m2_rag_qdrant_20261226.sql"
     };
 
     /** 仅清理测试业务数据的表（种子表如 knows_career/interviewer 不清理） */
@@ -80,7 +83,13 @@ public abstract class AbstractIsolatedDbIT {
             "knows_task_attempt",
             "knows_task_outbox",
             "knows_task",
-            "shedlock"
+            "shedlock",
+            "knows_turn_event",
+            "knows_chat_turn",
+            "knows_ai_usage_ledger",
+            "knows_knowledge_chunk",
+            "knows_knowledge_document",
+            "knows_rag_collection_state"
     };
 
     protected static final MySQLContainer<?> MYSQL = new MySQLContainer<>(DockerImageName.parse("mysql:8.0"))

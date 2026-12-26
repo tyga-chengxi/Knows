@@ -6,9 +6,11 @@ knows:
     llm-enabled: false
   rag:
     rerank-enabled: false
+    qdrant:
+      enabled: false
   resume:
     storePath: ${java.io.tmpdir}/knows-it-resume
-  # L2 隔离测试不启动队列消费者/定时任务，也不依赖 MinIO（默认 local，根目录落临时目录）
+  # L2 隔离测试不启动队列消费者/定时任务，也不依赖 MinIO/Qdrant（默认 local，根目录落临时目录）
   worker:
     enabled: false
     scheduled-enabled: false
@@ -16,6 +18,11 @@ knows:
     type: local
     local:
       root: ${java.io.tmpdir}/knows-it-storage
+  ai:
+    gateway:
+      fallback-enabled: false
+    budget:
+      enabled: false
 
 spring:
   datasource:

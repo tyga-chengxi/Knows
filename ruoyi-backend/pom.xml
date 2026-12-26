@@ -36,6 +36,8 @@
         <!-- M1 对象存储（MinIO Java SDK）与多实例调度互斥锁（ShedLock JDBC） -->
         <minio.version>8.5.17</minio.version>
         <shedlock.version>6.12.0</shedlock.version>
+        <!-- M2 AI Gateway 熔断/并发槽/超时治理（纯核心库，不引入 Spring Cloud / gRPC） -->
+        <resilience4j.version>2.2.0</resilience4j.version>
     </properties>
 
     <!-- 依赖声明 -->

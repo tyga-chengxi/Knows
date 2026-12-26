@@ -11,7 +11,11 @@ public enum TaskStream {
     /** 简历异步分析 */
     RESUME("stream:task:resume"),
     /** 周报按用户生成 */
-    WEEKLY("stream:task:weekly");
+    WEEKLY("stream:task:weekly"),
+    /** M2 AI 回合任务流 */
+    AI_TURN("stream:task:ai-turn"),
+    /** M2 知识库异步切片入库/删除/重建流 */
+    RAG_INGEST("stream:task:rag-ingest");
 
     private final String streamKey;
 

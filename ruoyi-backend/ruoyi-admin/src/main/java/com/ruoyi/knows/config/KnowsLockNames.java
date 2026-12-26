@@ -22,8 +22,12 @@ public final class KnowsLockNames {
     public static final String QUEUE_OUTBOX_RELAY = "knows.queue.outboxRelay";
     /** 队列重试/租约恢复（10s，PT30S / PT1S） */
     public static final String QUEUE_RECOVERY = "knows.queue.recovery";
+    /** M2 RAG MySQL-Qdrant 定期对账（每日 04:00，PT30M / PT1M） */
+    public static final String RAG_RECONCILE = "knows.rag.reconcile";
+    /** M2 回合历史事件清理（每日 04:30，PT20M / PT1M） */
+    public static final String TURN_EVENT_CLEAN = "knows.turn.eventClean";
 
-    /** 全部锁名（用于唯一性与配置核对） */
+    /** M1 既有全部锁名（保留 6 项以兼容既有 L1 守卫测试） */
     public static final List<String> ALL = List.of(
             NOTIFY_FOLLOW_UP_REMINDERS,
             NOTIFY_WEEKLY_REPORTS,
@@ -31,6 +35,18 @@ public final class KnowsLockNames {
             SESSION_ARCHIVE,
             QUEUE_OUTBOX_RELAY,
             QUEUE_RECOVERY
+    );
+
+    /** M1 + M2 全部锁名（用于全局唯一性与长度守卫） */
+    public static final List<String> ALL_LOCKS = List.of(
+            NOTIFY_FOLLOW_UP_REMINDERS,
+            NOTIFY_WEEKLY_REPORTS,
+            ASR_TEMP_CLEAN,
+            SESSION_ARCHIVE,
+            QUEUE_OUTBOX_RELAY,
+            QUEUE_RECOVERY,
+            RAG_RECONCILE,
+            TURN_EVENT_CLEAN
     );
 
     private KnowsLockNames() {

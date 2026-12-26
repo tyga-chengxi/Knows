@@ -29,16 +29,69 @@ knows:
     # 改后需重启；如需管理员在「系统监控→定时任务」维护，可另注册 sys_job
     # （invoke_target = knowsNotifyTask.sendWeeklyReports），切勿两套同时启用造成重复生成
     weekly-cron: "0 0 20 ? * SUN"
-  # 检索链路：候选窗口与重排精排
+  # 检索链路：候选窗口、重排精排、Qdrant 向量引擎与混合召回参数
   rag:
-    # 单次检索参与打分的候选行上界（关键词命中窗口 ∪ 最近入库窗口，各取一半）；
-    # ≤0 表示不限窗口（仅评测对照实验用，生产勿设）
+    # 单次检索参与打分的候选行上界（M2 强校验 >0 且封顶 200，禁止 <=0 全表扫描）
     candidate-limit: 200
     # 是否启用 gte-rerank 精排（关闭=只走混合召回粗排；重排失败会自动降级为粗排顺序）
     rerank-enabled: true
     rerank-model: gte-rerank-v2
     # 重排超时（毫秒）：重排属增强环节，宁可放弃也不拖慢首字延迟
     rerank-timeout-ms: 800
+    # M2 真余弦相似度最低阈值（[-1, 1]，替代旧 (dot+1)/2 错误映射；评测校准后定档）
+    dense-min-cosine: ${KNOWS_RAG_DENSE_MIN_COSINE:0.35}
+    # M2 RRF 融合常数 k
+    rrf-k: ${KNOWS_RAG_RRF_K:60}
+    # M2 知识上传与 CRUD 异步切片入库开关（默认开启，不阻塞 HTTP 线程）
+    async-ingest-enabled: ${KNOWS_RAG_ASYNC_INGEST_ENABLED:true}
+    # M2 Qdrant 向量引擎（默认关闭以保证本地无 Docker 零依赖启动；Compose 预发/生产设为 true）
+    qdrant:
+      enabled: ${KNOWS_RAG_QDRANT_ENABLED:false}
+      url: ${QDRANT_URL:http://127.0.0.1:6333}
+      # 仅内网或环境变量注入，不写默认明文
+      api-key: ${QDRANT_API_KEY:}
+      alias: ${KNOWS_RAG_QDRANT_ALIAS:knows_chunks_active}
+      default-collection: ${KNOWS_RAG_QDRANT_COLLECTION:knows_chunks_v1}
+      vector-dim: ${KNOWS_RAG_VECTOR_DIM:1024}
+      timeout-ms: ${KNOWS_RAG_QDRANT_TIMEOUT_MS:3000}
+  # M2 统一 AI Gateway（多供应商路由、Resilience4j 熔断/并发槽与平台成本预算护栏）
+  ai:
+    gateway:
+      # 是否启用备用供应商（首 token 前可重试失败时切换；未配 API Key 自动跳过不阻断启动）
+      fallback-enabled: ${KNOWS_AI_FALLBACK_ENABLED:false}
+      fallback-provider: ${KNOWS_AI_FALLBACK_PROVIDER:openai-compat}
+      fallback-base-url: ${AI_FALLBACK_BASE_URL:}
+      fallback-api-key: ${AI_FALLBACK_API_KEY:}
+      fallback-model: ${AI_FALLBACK_MODEL:}
+      connect-timeout-ms: ${KNOWS_AI_CONNECT_TIMEOUT_MS:5000}
+      read-timeout-ms: ${KNOWS_AI_READ_TIMEOUT_MS:60000}
+      chat-concurrency: ${KNOWS_AI_CHAT_CONCURRENCY:16}
+      embed-concurrency: ${KNOWS_AI_EMBED_CONCURRENCY:8}
+      rerank-concurrency: ${KNOWS_AI_RERANK_CONCURRENCY:8}
+      circuit-failure-rate: ${KNOWS_AI_CB_FAILURE_RATE:50}
+      circuit-open-seconds: ${KNOWS_AI_CB_OPEN_SECONDS:30}
+    # 平台级成本预算护栏（与 sys_role 角色配额完全隔离；1 元 = 1,000,000 micros）
+    budget:
+      enabled: ${KNOWS_AI_BUDGET_ENABLED:false}
+      # warn-only（仅告警灰度）| enforce（100% 触线硬阻断）
+      mode: ${KNOWS_AI_BUDGET_MODE:enforce}
+      daily-micros: ${KNOWS_AI_BUDGET_DAILY_MICROS:50000000}
+      monthly-micros: ${KNOWS_AI_BUDGET_MONTHLY_MICROS:1000000000}
+      max-user-concurrency: ${KNOWS_AI_MAX_USER_CONCURRENCY:2}
+  # M2 回合任务化、可续传 SSE 与小程序轮询配置
+  turn:
+    heartbeat-ms: ${KNOWS_TURN_HEARTBEAT_MS:15000}
+    sse-timeout-ms: ${KNOWS_TURN_SSE_TIMEOUT_MS:300000}
+    max-sse-per-instance: ${KNOWS_TURN_MAX_SSE_INSTANCE:300}
+    max-sse-per-user: ${KNOWS_TURN_MAX_SSE_USER:3}
+    stream-ttl-seconds: ${KNOWS_TURN_STREAM_TTL_SECONDS:3600}
+    stream-max-len: ${KNOWS_TURN_STREAM_MAX_LEN:500}
+    event-retention-days: ${KNOWS_TURN_EVENT_RETENTION_DAYS:7}
+    delta-flush-ms: ${KNOWS_TURN_DELTA_FLUSH_MS:50}
+    delta-flush-chars: ${KNOWS_TURN_DELTA_FLUSH_CHARS:32}
+  # 旧版 POST /knows/chat/send 兼容过渡开关（M2 默认保留，M3 前端切新协议后再关闭）
+  chat:
+    legacy-send-enabled: ${KNOWS_CHAT_LEGACY_SEND_ENABLED:true}
   # 对象存储（简历原文/知识原文/导出归档/ASR 临时对象统一走 ObjectStorage 端口）
   storage:
     # 存储模式：local（本地私有目录，默认，开发/测试零依赖）| minio（Compose 预发/生产）
@@ -107,6 +160,12 @@ knows:
       weekly:
         key: stream:task:weekly
         concurrency: 1
+      ai-turn:
+        key: stream:task:ai-turn
+        concurrency: 4
+      rag-ingest:
+        key: stream:task:rag-ingest
+        concurrency: 2
   # 双运行角色开关：本地默认 all（均启用）；api profile 覆盖为 false；worker profile 启用
   worker:
     enabled: ${KNOWS_WORKER_ENABLED:true}
