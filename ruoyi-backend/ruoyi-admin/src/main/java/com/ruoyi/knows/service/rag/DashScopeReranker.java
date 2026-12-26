@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.knows.ai.gateway.AiRerankRequest;
+import com.ruoyi.knows.ai.gateway.AiRerankResult;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -68,6 +70,34 @@ public class DashScopeReranker {
     /** 是否可用（未配置密钥即视为关闭，调用方跳过重排） */
     public boolean isEnabled() {
         return StringUtils.isNotBlank(apiKey);
+    }
+
+    public String getModel() {
+        return model;
+    }
+
+    public int getTimeoutMs() {
+        return timeoutMs;
+    }
+
+    /**
+     * 面向 M2 AI Gateway / HybridRagEngine 的结构化重排入口：
+     * 超时、未配置密钥或上游异常时返回 {@code degraded=true}，不抛异常阻断检索主链路。
+     */
+    public AiRerankResult rerankResult(AiRerankRequest request) {
+        if (request == null) {
+            return AiRerankResult.degraded(0L, "invalid_request");
+        }
+        if (!isEnabled()) {
+            return AiRerankResult.degraded(0L, "rerank_disabled");
+        }
+        long start = System.currentTimeMillis();
+        int[] order = rerank(request.query(), request.documents(), request.topN());
+        long latency = System.currentTimeMillis() - start;
+        if (order == null || order.length == 0) {
+            return AiRerankResult.degraded(latency, "rerank_failed");
+        }
+        return AiRerankResult.success(order, "dashscope", model, latency);
     }
 
     /**

@@ -7,14 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 检索评测结果 VO（指标 + 逐用例明细）
- *
- * 指标口径：
- *   hitAt1     Top1 是否命中
- *   recallAtN  TopN 内是否命中（召回率，主指标）
- *   mrr        命中位次倒数的平均（排序质量，越接近 1 越好）
- *   p95Ms      单次检索耗时 P95（含重排）
- *   caseInvalid 未标注期望的用例数（不参与指标计算，单独暴露以免虚高/虚低）
+ * 检索评测结果 VO（覆盖旧版与 M2 全量离线评测指标、门禁判定及逐用例明细）。
  *
  * @author ruoyi
  */
@@ -30,6 +23,20 @@ public class RagEvalResultVo {
     private BigDecimal hitAt1;
     private BigDecimal recallAtN;
     private BigDecimal mrr;
+
+    private BigDecimal recallAt5;
+    private BigDecimal recallAt10;
+    private BigDecimal mrrAt10;
+    private BigDecimal ndcgAt10;
+    private BigDecimal rerankDegradeRate;
+    private BigDecimal noAnswerRejectRate;
+    private BigDecimal leakRate;
+
+    private String collectionName;
+    private String embeddingModel;
+    private boolean gatePassed;
+    private List<String> gateFailures = new ArrayList<>();
+
     private BigDecimal avgMs;
     private int p95Ms;
 
@@ -38,20 +45,27 @@ public class RagEvalResultVo {
 
     private List<CaseDetail> details = new ArrayList<>();
 
-    /** 逐用例明细：便于人工判断"未命中的是用例问题还是检索问题" */
+    /** 逐用例明细：便于人工定位未命中、越权或降级原因 */
     @Data
     public static class CaseDetail {
         private Long caseId;
         private String query;
         private String topic;
+        private String caseType;
         private boolean hit;
         /** 命中位次（1-based；0=未命中） */
         private int rank;
-        /** 判定方式：id（精确）/ keyword（弱标注）/ invalid（无标注） */
+        /** 判定方式：chunk_id / doc_id / id / keyword / no_answer / forbidden / chitchat / invalid */
         private String matchMode;
         /** Top1 标题（未命中时也能看出检索到了什么） */
         private String top1Title;
         /** 本次检索耗时（含重排） */
         private int elapsedMs;
+        /** 是否发生重排/向量降级 */
+        private boolean degraded;
+        /** FORBIDDEN 用例是否发生越权泄漏 */
+        private boolean leaked;
+        /** NO_ANSWER/CHITCHAT 用例是否成功拒答/跳过 */
+        private boolean rejected;
     }
 }
