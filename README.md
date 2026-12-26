@@ -81,6 +81,8 @@ export TOKEN_SECRET=<随机32位字符串>
 6. **`ruoyi-backend/sql/knows_notify_20260914.sql`** — 消息通知与周报：通知开关/周报/发送日志表、「我的周报」菜单与通知权限点 + role3/5 授权（依赖 4）
 7. **`ruoyi-backend/sql/knows_rbac_visitor_20261225.sql`** — 只读访客（role 4）最小只读授权增量：仅授予 Knows 目录(2000) + 知识库只读(`list`/`query`) + 会话复盘只读(`list`)，不授予写操作与计费入口（幂等，**待人工验证**）
 8. **`ruoyi-backend/sql/knows_stage5_quota_guard_20261225.sql`** — 阶段 5 配额护栏增量：仅向 role 5（普通求职用户）补简历智能分析(`api_type=2`)配额日 20/月 300，不改动既有角色与 api_type 0/1 配额行（`insert ignore` 幂等，前置 1 号脚本；配额缓存 60 秒，**待人工验证**）
+9. **`ruoyi-backend/sql/knows_m1_task_queue_20261226.sql`** — M1 任务队列与 ShedLock 增量：新建 `knows_task`、`knows_task_outbox`、`knows_task_attempt`、`shedlock` 四张表，并幂等暂停 `sys_job` 中 Knows 相关重复调度行（保留系统默认 job_id 1/2/3，**待人工验证**）
+10. **`ruoyi-backend/sql/knows_m1_object_storage_20261226.sql`** — M1 对象存储元数据增量：`knows_resume` 补 `storage_provider` 列（空值兼容旧本地目录双读）、`knows_knowledge` 补原文对象引用 5 列与索引（`information_schema` 判存在幂等，**待人工验证**）
 
 > 增量脚本均幂等（建表 `if not exists`、补列判存在、字典/菜单按业务键守卫、授权与配额 `insert ignore`）。执行后需**重新登录**才会有新菜单；配额配置缓存 60 秒，需立即生效可重启后端。
 > 角色说明：`role 1` admin（全通）· `role 3` 知识库运营管理员（全部菜单）· `role 4` 只读访客（知识库浏览 + 会话复盘只读，由 7 号脚本授权）· `role 5` 普通求职用户（开始面试 + 会话复盘 + 简历分析 + 投递日志 + 我的周报，受配额限制：ASR/AI 对话日 100/月 3000，简历分析日 20/月 300，由 8 号脚本补齐）。

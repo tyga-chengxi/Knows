@@ -81,6 +81,8 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑥ | `sql/knows_notify_20260914.sql` | **消息通知**：`knows_notify_setting` 开关表、`knows_weekly_report` 周报表、`knows_notify_log` 发送日志表、投递表补 `last_remind_at` + `next_date` 索引、我的周报菜单 + 通知权限点 + role3/5 授权 | 幂等 |
 | ⑦ | `sql/knows_rbac_visitor_20261225.sql` | **只读访客（role 4）最小只读授权**：向 `role_id=4` 授予 Knows 目录(2000) + `knows:knowledge:list`/`query` + `knows:session:list`（共 4 条 `sys_role_menu`，严格不含写操作与 AI 计费入口） | 幂等（`insert ignore`），**待人工验证**；执行后 role 4 需重新登录生效 |
 | ⑧ | `sql/knows_stage5_quota_guard_20261225.sql` | **阶段 5 配额护栏**：仅向 `role_id=5` 补 `api_type=2`（简历智能分析）配额，`daily_limit=20`、`monthly_limit=300`；不改动既有 api_type 0/1 与其他角色配额 | 幂等（`insert ignore`），前置 ①；**待人工验证**；配额配置缓存 60 秒，需立即生效请重启后端 |
+| ⑨ | `sql/knows_m1_task_queue_20261226.sql` | **M1 任务队列与 ShedLock**：新建 `knows_task`、`knows_task_outbox`、`knows_task_attempt`、`shedlock` 四表，并暂停 `sys_job` 中 Knows 重复调度行（保留系统默认 job_id 1/2/3） | 幂等（`create table if not exists`），前置 ①；**待人工验证** |
+| ⑩ | `sql/knows_m1_object_storage_20261226.sql` | **M1 对象存储元数据**：`knows_resume` 补 `storage_provider`（空=旧本地目录双读）；`knows_knowledge` 补 `source_object_key` 等 5 列与索引 | 幂等（`information_schema` 判存在），前置 ①④；**待人工验证** |
 
 ### 2.0 新增配置项（application.yml）
 
@@ -117,6 +119,8 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑥ `knows_notify_20260914.sql` | **④（必须）** | 通知 3 表 + 给 `knows_job_application` 加 `last_remind_at`。④ 未跑时该段会打印「[跳过]…」提示而不是报错 |
 | ⑦ `knows_rbac_visitor_20261225.sql` | ① | 为只读访客（role 4）补齐 4 条最小只读 `sys_role_menu` 授权（**待人工验证**）；不改动 role 1/3/5 既有授权 |
 | ⑧ `knows_stage5_quota_guard_20261225.sql` | ① | 为 role 5 补 `api_type=2` 简历分析配额日 20/月 300（**待人工验证**）；`insert ignore` 幂等，不改动既有行；配额缓存 60 秒，需立即生效可重启后端 |
+| ⑨ `knows_m1_task_queue_20261226.sql` | ① | 新建 `knows_task`/`knows_task_outbox`/`knows_task_attempt`/`shedlock` 并暂停 `sys_job` Knows 重复行（**待人工验证**） |
+| ⑩ `knows_m1_object_storage_20261226.sql` | ①④ | `knows_resume` 补 `storage_provider`、`knows_knowledge` 补原文对象 5 列与索引（**待人工验证**） |
 
 > ⚠️ **最常见的失败**：先跑了 ⑥ 而没跑 ④ → `execute st` 报 `Table 'knows.knows_job_application' doesn't exist`。
 > 为什么前两句 `set`/`prepare` 显示成功？因为它们只构造、编译语句，**不碰表**；而且我原来的守卫只检查「列是否存在」——
@@ -220,13 +224,50 @@ SELECT rm.role_id, m.menu_id, m.menu_name, m.perms FROM sys_role_menu rm
 
 ## 3. 启动
 
+### 3.1 本地开发（默认 `all` 角色 + `local` 对象存储）
+
 ```bash
-# 后端（确保环境变量已设）
+# 后端（确保环境变量已设；默认不依赖 Docker / MinIO，单机 Redis 即可）
 cd ruoyi-backend && mvn spring-boot:run -pl ruoyi-admin   # 或 IDE 运行 RuoYiApplication
 
 # 前端
 cd vue/RuoYi-Vue3 && pnpm install && pnpm dev            # http://localhost:1024，代理 /dev-api → 8080
 ```
+
+### 3.2 M1 Docker Compose 预发/生产部署（双角色 + Redis 分离 + MinIO + ShedLock）
+
+> 以下流程需在具备 Docker Engine / Compose 的环境由人工实测验收（**待 Docker/人工环境验证**）。
+
+1. **准备环境变量**（`.env` 已被 `.gitignore` 忽略，严禁提交）：
+   ```bash
+   cp .env.example .env
+   # 将 .env 内全部 <__CHANGE_ME__> 替换为强口令与真实 DASHSCOPE_API_KEY / TOKEN_SECRET
+   docker compose config -q
+   ```
+2. **冷启动基础栈与 `api`/`worker` 双角色**（可选追加 `--profile nginx` 启用反代）：
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
+   - `api` 激活 `SPRING_PROFILES_ACTIVE=druid,dashscope,api`（`knows.worker.enabled=false`、`knows.worker.scheduled-enabled=false`），只对外提供 HTTP/SSE，不消费队列不跑定时任务；
+   - `worker` 激活 `SPRING_PROFILES_ACTIVE=druid,dashscope,worker`，不发布任何宿主端口，独立消费 Redis Streams（`stream:task:resume`、`stream:task:weekly`）并执行 `@Scheduled + ShedLock`。
+3. **执行 SQL 迁移**：按 §2 顺序在目标 MySQL 8.4 实例执行 ①~⑩，并用 `knows_m1_task_queue_20261226.sql` 与 `knows_m1_object_storage_20261226.sql` 末尾的只读查询核验表/列/`sys_job` 状态。
+4. **运行态核验命令**：
+   ```bash
+   # 1) 验证 redis-core 为 noeviction + AOF，redis-cache 为 volatile-lru
+   docker compose exec redis-core redis-cli --no-auth-warning -a "$REDIS_CORE_PASSWORD" CONFIG GET maxmemory-policy
+   docker compose exec redis-core redis-cli --no-auth-warning -a "$REDIS_CORE_PASSWORD" CONFIG GET appendonly
+   docker compose exec redis-cache redis-cli --no-auth-warning -a "$REDIS_CACHE_PASSWORD" CONFIG GET maxmemory-policy
+
+   # 2) 验证 MinIO 4 个私有桶存在（knows-resume / knows-knowledge-src / knows-export / knows-asr-temp）且无匿名读、ASR 桶有 1 天生命周期
+   docker compose exec minio mc ls local 2>/dev/null || curl -i http://127.0.0.1:${MINIO_API_PORT:-9000}/knows-resume/
+
+   # 3) 验证 ShedLock 多副本互斥（扩容 2 个 worker 副本并检查 shedlock 表）
+   docker compose up -d --scale worker=2
+   docker compose exec mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT name, lock_until, locked_by FROM shedlock;"
+   ```
+   - 历史简历（`storage_provider=''`）在双读窗口内继续回落读取 `knows.resume.storePath` 旧目录，新上传简历统一落 `knows-resume` 私有桶。
+   - 如需启用导出旁路归档，确保 `KNOWS_EXPORT_STORE_OBJECT=true`（Compose 默认开启，本地开发默认关闭）；Word 导出接口仍同步返回 `.docx` 流。
 
 ---
 
