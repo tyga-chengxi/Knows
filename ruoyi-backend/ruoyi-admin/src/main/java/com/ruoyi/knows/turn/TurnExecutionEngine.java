@@ -15,6 +15,7 @@ import com.ruoyi.knows.domain.KnowsChatTurn;
 import com.ruoyi.knows.domain.KnowsInterviewSession;
 import com.ruoyi.knows.mapper.KnowsChatTurnMapper;
 import com.ruoyi.knows.rag.RagCitation;
+import com.ruoyi.knows.rag.RagRetrievalResult;
 import com.ruoyi.knows.service.IKnowsChatService;
 import com.ruoyi.knows.service.IKnowsSessionService;
 import com.ruoyi.knows.service.agent.IntentRouter;
@@ -29,7 +30,6 @@ import org.springframework.stereotype.Component;
 import reactor.core.Disposable;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -125,23 +125,25 @@ public class TurnExecutionEngine {
 
         String rolePrompt = promptAssembler.buildRolePrompt(session);
         boolean needRag = !KnowsIntent.CHITCHAT.equals(intent);
-        HybridRetriever.RetrievalResult retrieval = needRag
-                ? retriever.retrieve(turn.getUserContent(), session.getUserId(), session.getCareerId())
-                : HybridRetriever.RetrievalResult.empty();
+        RagRetrievalResult retrieval = needRag
+                ? retriever.retrieveDetailed(turn.getUserContent(), session.getUserId(), session.getCareerId())
+                : RagRetrievalResult.empty();
         List<Map<String, Object>> knowledge = retrieval.items();
-        List<RagCitation> citations = toCitations(knowledge);
+        List<RagCitation> citations = retrieval.citations();
         String citationsJson = citations.isEmpty() ? null : JSON.toJSONString(citations);
         if (!citations.isEmpty()) {
             emit(turnId, seq, TurnEventType.CITATION, Map.of("citations", citations));
         }
 
-        Prompt prompt = promptAssembler.buildPrompt(rolePrompt, promptAssembler.buildRagSnippet(knowledge),
+        String ragSnippet = retrieval.formattedContext() != null && !retrieval.formattedContext().isBlank()
+                ? retrieval.formattedContext() : promptAssembler.buildRagSnippet(knowledge);
+        Prompt prompt = promptAssembler.buildPrompt(rolePrompt, ragSnippet,
                 ph.messages(), turn.getUserContent(), promptAssembler.intentConstraint(intent));
         streamAndFinalize(turn, taskId, round, intentResult, needRag, retrieval, knowledge, citationsJson, prompt, seq);
     }
 
     private void streamAndFinalize(KnowsChatTurn turn, Long taskId, int round, IntentResult intentResult,
-                                   boolean needRag, HybridRetriever.RetrievalResult retrieval,
+                                   boolean needRag, RagRetrievalResult retrieval,
                                    List<Map<String, Object>> knowledge, String citationsJson,
                                    Prompt prompt, AtomicInteger seq) {
         Long turnId = turn.getTurnId();
@@ -323,25 +325,6 @@ public class TurnExecutionEngine {
     private boolean isCancelFlagSet(Long turnId) {
         KnowsChatTurn latest = turnMapper.selectById(turnId);
         return latest != null && Integer.valueOf(1).equals(latest.getCancelRequested());
-    }
-
-    private static List<RagCitation> toCitations(List<Map<String, Object>> knowledge) {
-        if (knowledge == null || knowledge.isEmpty()) {
-            return List.of();
-        }
-        List<RagCitation> list = new ArrayList<>(knowledge.size());
-        for (int i = 0; i < knowledge.size(); i++) {
-            Map<String, Object> k = knowledge.get(i);
-            Long kid = toLong(k.get("knowledgeId"));
-            Long docId = toLong(k.get("docId"));
-            Long chunkId = toLong(k.get("chunkId"));
-            String title = k.get("title") == null ? "" : String.valueOf(k.get("title"));
-            String source = k.get("source") == null ? "" : String.valueOf(k.get("source"));
-            double score = k.get("score") instanceof Number n ? n.doubleValue() : 0d;
-            list.add(new RagCitation(docId != null ? docId : kid, chunkId != null ? chunkId : kid,
-                    kid, i, title, source, score));
-        }
-        return list;
     }
 
     private static Long toLong(Object value) {

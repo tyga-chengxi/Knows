@@ -72,6 +72,15 @@ public class HybridRetriever {
         return engine.defaultCandidateLimit();
     }
 
+    /** 生产路径：使用配置默认参数返回完整 M2 检索结果（含引用、不可信边界上下文与降级标记） */
+    public RagRetrievalResult retrieveDetailed(String userText, Long userId, Long careerId) {
+        if (userText == null || userText.isBlank()) {
+            return RagRetrievalResult.empty();
+        }
+        return retrieveDetailed(userText, userId, careerId,
+                engine.defaultCandidateLimit(), HybridRagEngine.DEFAULT_TOP_K, engine.defaultRerankEnabled());
+    }
+
     /** 完整 M2 检索结果（含引用、不可信边界上下文、降级标记与越权拦截计数） */
     public RagRetrievalResult retrieveDetailed(String userText, Long userId, Long careerId,
                                                int limit, int topK, boolean useRerank) {
