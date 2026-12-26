@@ -83,6 +83,9 @@ export TOKEN_SECRET=<随机32位字符串>
 8. **`ruoyi-backend/sql/knows_stage5_quota_guard_20261225.sql`** — 阶段 5 配额护栏增量：仅向 role 5（普通求职用户）补简历智能分析(`api_type=2`)配额日 20/月 300，不改动既有角色与 api_type 0/1 配额行（`insert ignore` 幂等，前置 1 号脚本；配额缓存 60 秒，**待人工验证**）
 9. **`ruoyi-backend/sql/knows_m1_task_queue_20261226.sql`** — M1 任务队列与 ShedLock 增量：新建 `knows_task`、`knows_task_outbox`、`knows_task_attempt`、`shedlock` 四张表，并幂等暂停 `sys_job` 中 Knows 相关重复调度行（保留系统默认 job_id 1/2/3，**待人工验证**）
 10. **`ruoyi-backend/sql/knows_m1_object_storage_20261226.sql`** — M1 对象存储元数据增量：`knows_resume` 补 `storage_provider` 列（空值兼容旧本地目录双读）、`knows_knowledge` 补原文对象引用 5 列与索引（`information_schema` 判存在幂等，**待人工验证**）
+11. **`ruoyi-backend/sql/knows_m2_ai_gateway_20261226.sql`** — M2 AI Gateway 与成本台账增量：新建 `knows_ai_usage_ledger`（每次物理尝试 Token 与 micros 成本台账）与 `knows_ai_price_rule`（版本化价格表与种子），新增 `knows:ai:usage:list` 权限点并仅授权 role 1/3（幂等，**待人工验证**）
+12. **`ruoyi-backend/sql/knows_m2_turn_sse_20261226.sql`** — M2 回合任务化与可续传 SSE 增量：新建 `knows_chat_turn`（幂等键 + 同会话活跃锁列）与 `knows_turn_event`（事件检查点/终态持久化），`knows_chat_record` 补 `turn_id`/`citations_json` 列与索引（幂等，**待人工验证**）
+13. **`ruoyi-backend/sql/knows_m2_rag_qdrant_20261226.sql`** — M2 Qdrant 异步 RAG 引擎与离线评测门禁增量：新建 `knows_knowledge_document`、`knows_knowledge_chunk`（含 `ngram` FULLTEXT 索引）与 `knows_rag_collection_state`，扩展 `knows_rag_eval_case`/`knows_rag_eval_report` 支持四类用例与全量指标，新增 `knows:rag:reconcile` 权限点（仅 role 1/3）并将存量 `knows_knowledge` 幂等映射待重建（幂等，**待人工验证**）
 
 > 增量脚本均幂等（建表 `if not exists`、补列判存在、字典/菜单按业务键守卫、授权与配额 `insert ignore`）。执行后需**重新登录**才会有新菜单；配额配置缓存 60 秒，需立即生效可重启后端。
 > 角色说明：`role 1` admin（全通）· `role 3` 知识库运营管理员（全部菜单）· `role 4` 只读访客（知识库浏览 + 会话复盘只读，由 7 号脚本授权）· `role 5` 普通求职用户（开始面试 + 会话复盘 + 简历分析 + 投递日志 + 我的周报，受配额限制：ASR/AI 对话日 100/月 3000，简历分析日 20/月 300，由 8 号脚本补齐）。

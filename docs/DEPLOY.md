@@ -83,6 +83,9 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑧ | `sql/knows_stage5_quota_guard_20261225.sql` | **阶段 5 配额护栏**：仅向 `role_id=5` 补 `api_type=2`（简历智能分析）配额，`daily_limit=20`、`monthly_limit=300`；不改动既有 api_type 0/1 与其他角色配额 | 幂等（`insert ignore`），前置 ①；**待人工验证**；配额配置缓存 60 秒，需立即生效请重启后端 |
 | ⑨ | `sql/knows_m1_task_queue_20261226.sql` | **M1 任务队列与 ShedLock**：新建 `knows_task`、`knows_task_outbox`、`knows_task_attempt`、`shedlock` 四表，并暂停 `sys_job` 中 Knows 重复调度行（保留系统默认 job_id 1/2/3） | 幂等（`create table if not exists`），前置 ①；**待人工验证** |
 | ⑩ | `sql/knows_m1_object_storage_20261226.sql` | **M1 对象存储元数据**：`knows_resume` 补 `storage_provider`（空=旧本地目录双读）；`knows_knowledge` 补 `source_object_key` 等 5 列与索引 | 幂等（`information_schema` 判存在），前置 ①④；**待人工验证** |
+| ⑪ | `sql/knows_m2_ai_gateway_20261226.sql` | **M2 AI Gateway 与成本台账**：新建 `knows_ai_usage_ledger`、`knows_ai_price_rule`（含默认价格种子），新增 `knows:ai:usage:list` 权限点并仅授权 role 1/3 | 幂等（`create table if not exists` + `insert ignore`），前置 ①；执行后 role 1/3 需重新登录；**待人工验证** |
+| ⑫ | `sql/knows_m2_turn_sse_20261226.sql` | **M2 回合任务化与可续传 SSE**：新建 `knows_chat_turn`、`knows_turn_event`，`knows_chat_record` 补 `turn_id`/`citations_json` 列与索引 | 幂等（`information_schema` 判存在），前置 ①；**待人工验证** |
+| ⑬ | `sql/knows_m2_rag_qdrant_20261226.sql` | **M2 Qdrant 异步 RAG 与评测门禁**：新建 `knows_knowledge_document`/`knows_knowledge_chunk`（含 `ngram` FULLTEXT）/`knows_rag_collection_state`，扩展评测集/报表列、追加越权/无答案/闲聊样本与 `knows:rag:reconcile` 权限（仅 role 1/3），并幂等映射存量 `knows_knowledge` 待异步重建 | 幂等，前置 ①⑤⑩；执行后 role 1/3 需重新登录；**待人工验证** |
 
 ### 2.0 新增配置项（application.yml）
 
@@ -90,7 +93,11 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 |---|---|---|
 | `knows.resume.storePath` | `${user.home}/knows-resume` | 简历原文件存储根目录。**必须为私有目录**，不可指向 `ruoyi.profile`（该路径被 `/profile/**` 公共静态映射，链接泄露即等于个人信息泄露）。仅通过带鉴权的 `GET /knows/resume/download/{resumeId}` 下载；部署时确保目录存在且进程有写权限 |
 | `knows.intent.llm-enabled` | `true` | 意图路由的模型分类开关。关闭后退化为「规则命中 + 长度放电 + 兜底作答」，不再调用分类模型（本地无网/降本时可关） |
-| `knows.rag.candidate-limit` | `200` | 单次检索参与打分的候选行上界（关键词命中窗口 ∪ 最近入库窗口，各取一半）。**≤0 表示不限窗口，仅评测对照实验用，生产勿设** |
+| `knows.rag.candidate-limit` | `200` | 单次检索参与打分的候选行硬上限（1~200）。M2 已禁止 `<=0` 全表扫描（接口与引擎均拒绝） |
+| `knows.rag.qdrant.enabled` / `url` / `alias` | `false` / `http://127.0.0.1:6333` / `knows_chunks_active` | M2 Qdrant HTTP 向量存储开关与别名（本地无 Docker 默认关闭走 `NoopVectorStore`；Compose 置 `KNOWS_RAG_QDRANT_ENABLED=true`） |
+| `knows.rag.dense-min-cosine` / `rrf-k` / `async-ingest-enabled` | `0.35` / `60` / `true` | 真余弦相似度门槛（`[-1,1]`）、RRF 融合常数与知识异步解析向量化开关 |
+| `knows.chat.legacy-send-enabled` | `true` | M2 兼容过渡开关：保留旧 `POST /knows/chat/send`（底层已切入 `AiGateway` + `HybridRagEngine`），待 M3 前端切至 `/knows/sessions/{id}/turns` 后可关停 |
+| `knows.ai.budget.enabled` / `mode` / `daily-micros` / `monthly-micros` | `false` / `enforce` / `50000000` / `1000000000` | 平台级 AI 成本护栏（独立于角色配额 `QuotaRateLimiter`；1 元 = 1,000,000 micros；支持 `warn-only` 灰度观察与 `enforce` 100% 阻断） |
 | `knows.rag.rerank-enabled` | `true` | 是否启用 gte-rerank 精排。关闭=只走混合召回粗排；重排失败会自动降级为粗排顺序，不影响主链路 |
 | `knows.rag.rerank-model` / `rerank-timeout-ms` | `gte-rerank-v2` / `800` | 重排模型与超时。**若模型名/端点与实际不符，表现是"重排静默降级、评测指标无变化"，需看日志 `[重排] 调用失败` 确认** |
 | `knows.notify.weekly-cron` | `0 0 20 ? * SUN` | 周报生成时间（默认周日 20:00）。改 cron 需重启；如需管理员在「系统监控→定时任务」维护，可另注册 `sys_job`（`invoke_target = knowsNotifyTask.sendWeeklyReports`），**不要两套同时启用** |
@@ -121,6 +128,9 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑧ `knows_stage5_quota_guard_20261225.sql` | ① | 为 role 5 补 `api_type=2` 简历分析配额日 20/月 300（**待人工验证**）；`insert ignore` 幂等，不改动既有行；配额缓存 60 秒，需立即生效可重启后端 |
 | ⑨ `knows_m1_task_queue_20261226.sql` | ① | 新建 `knows_task`/`knows_task_outbox`/`knows_task_attempt`/`shedlock` 并暂停 `sys_job` Knows 重复行（**待人工验证**） |
 | ⑩ `knows_m1_object_storage_20261226.sql` | ①④ | `knows_resume` 补 `storage_provider`、`knows_knowledge` 补原文对象 5 列与索引（**待人工验证**） |
+| ⑪ `knows_m2_ai_gateway_20261226.sql` | ① | 新建 `knows_ai_usage_ledger`/`knows_ai_price_rule` 与 `knows:ai:usage:list` 权限（仅 role 1/3，**待人工验证**） |
+| ⑫ `knows_m2_turn_sse_20261226.sql` | ① | 新建 `knows_chat_turn`/`knows_turn_event` 及 `knows_chat_record` 补 `turn_id`/`citations_json`（**待人工验证**） |
+| ⑬ `knows_m2_rag_qdrant_20261226.sql` | ①⑤⑩ | 新建文档/切片/集合状态三表、扩展评测表与样本、`knows:rag:reconcile` 权限与存量映射（**待人工验证**） |
 
 > ⚠️ **最常见的失败**：先跑了 ⑥ 而没跑 ④ → `execute st` 报 `Table 'knows.knows_job_application' doesn't exist`。
 > 为什么前两句 `set`/`prepare` 显示成功？因为它们只构造、编译语句，**不碰表**；而且我原来的守卫只检查「列是否存在」——
@@ -251,8 +261,12 @@ cd vue/RuoYi-Vue3 && pnpm install && pnpm dev            # http://localhost:1024
    ```
    - `api` 激活 `SPRING_PROFILES_ACTIVE=druid,dashscope,api`（`knows.worker.enabled=false`、`knows.worker.scheduled-enabled=false`），只对外提供 HTTP/SSE，不消费队列不跑定时任务；
    - `worker` 激活 `SPRING_PROFILES_ACTIVE=druid,dashscope,worker`，不发布任何宿主端口，独立消费 Redis Streams（`stream:task:resume`、`stream:task:weekly`）并执行 `@Scheduled + ShedLock`。
-3. **执行 SQL 迁移**：按 §2 顺序在目标 MySQL 8.4 实例执行 ①~⑩，并用 `knows_m1_task_queue_20261226.sql` 与 `knows_m1_object_storage_20261226.sql` 末尾的只读查询核验表/列/`sys_job` 状态。
-4. **运行态核验命令**：
+3. **执行 SQL 迁移**：按 §2 顺序在目标 MySQL 8.4 实例执行 ①~⑬，并用 M1/M2 各增量脚本末尾的只读查询核验表/列/权限/`sys_job` 状态。
+4. **M2 可选环境变量（AI Gateway 备用供应商、平台预算与 Qdrant）**：
+   - Qdrant：`KNOWS_RAG_QDRANT_ENABLED=true`、`QDRANT_URL=http://qdrant:6333`、`QDRANT_API_KEY`（内网可留空，跨网必设强口令）；
+   - 备用供应商（OpenAI 兼容协议，未配 Key 自动跳过）：`KNOWS_AI_FALLBACK_ENABLED=true`、`AI_FALLBACK_BASE_URL`、`AI_FALLBACK_API_KEY`、`AI_FALLBACK_MODEL`（默认 `deepseek-chat`）；
+   - 平台成本预算护栏（独立于角色配额，建议上线首周先 `warn-only` 灰度）：`knows.ai.budget.enabled=true`、`knows.ai.budget.mode=warn-only|enforce`、`daily-micros` / `monthly-micros`。
+5. **运行态核验命令**：
    ```bash
    # 1) 验证 redis-core 为 noeviction + AOF，redis-cache 为 volatile-lru
    docker compose exec redis-core redis-cli --no-auth-warning -a "$REDIS_CORE_PASSWORD" CONFIG GET maxmemory-policy
@@ -262,7 +276,11 @@ cd vue/RuoYi-Vue3 && pnpm install && pnpm dev            # http://localhost:1024
    # 2) 验证 MinIO 4 个私有桶存在（knows-resume / knows-knowledge-src / knows-export / knows-asr-temp）且无匿名读、ASR 桶有 1 天生命周期
    docker compose exec minio mc ls local 2>/dev/null || curl -i http://127.0.0.1:${MINIO_API_PORT:-9000}/knows-resume/
 
-   # 3) 验证 ShedLock 多副本互斥（扩容 2 个 worker 副本并检查 shedlock 表）
+   # 3) 验证 Qdrant 健康、集合别名与管理端对账/重建入口（执行 ⑬ 后在后台触发 POST /knows/knowledge/reindexVector 与 /reconcile）
+   curl -fsS http://127.0.0.1:${QDRANT_HTTP_PORT:-6333}/readyz
+   curl -fsS http://127.0.0.1:${QDRANT_HTTP_PORT:-6333}/aliases
+
+   # 4) 验证 ShedLock 多副本互斥（扩容 2 个 worker 副本并检查 shedlock 表）
    docker compose up -d --scale worker=2
    docker compose exec mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT name, lock_until, locked_by FROM shedlock;"
    ```
