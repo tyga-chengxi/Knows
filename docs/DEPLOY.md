@@ -86,6 +86,8 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑪ | `sql/knows_m2_ai_gateway_20261226.sql` | **M2 AI Gateway 与成本台账**：新建 `knows_ai_usage_ledger`、`knows_ai_price_rule`（含默认价格种子），新增 `knows:ai:usage:list` 权限点并仅授权 role 1/3 | 幂等（`create table if not exists` + `insert ignore`），前置 ①；执行后 role 1/3 需重新登录；**待人工验证** |
 | ⑫ | `sql/knows_m2_turn_sse_20261226.sql` | **M2 回合任务化与可续传 SSE**：新建 `knows_chat_turn`、`knows_turn_event`，`knows_chat_record` 补 `turn_id`/`citations_json` 列与索引 | 幂等（`information_schema` 判存在），前置 ①；**待人工验证** |
 | ⑬ | `sql/knows_m2_rag_qdrant_20261226.sql` | **M2 Qdrant 异步 RAG 与评测门禁**：新建 `knows_knowledge_document`/`knows_knowledge_chunk`（含 `ngram` FULLTEXT）/`knows_rag_collection_state`，扩展评测集/报表列、追加越权/无答案/闲聊样本与 `knows:rag:reconcile` 权限（仅 role 1/3），并幂等映射存量 `knows_knowledge` 待异步重建 | 幂等，前置 ①⑤⑩；执行后 role 1/3 需重新登录；**待人工验证** |
+| ⑭ | `sql/knows_m3_auth_session_20261226.sql` | **M3 多端统一账号与服务端会话**：新建 `knows_account`、`knows_external_identity`、`knows_auth_session`、`knows_sms_code_log`，并幂等回填存量 `sys_user.phonenumber` | 幂等（`create table if not exists` + `insert ignore`），前置 ①；**待人工验证** |
+| ⑮ | `sql/knows_m3_admin_menu_20261226.sql` | **M3 管理后台 AI 成本与用量菜单**：在 Knows 目录(2000)下幂等注册 `knows/usage/index`（`perms='knows:ai:usage:list'`），仅授权 role 1/3 | 幂等，前置 ①⑪；执行后 role 1/3 需重新登录；**待人工验证** |
 
 ### 2.0 新增配置项（application.yml）
 
@@ -98,6 +100,8 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | `knows.rag.dense-min-cosine` / `rrf-k` / `async-ingest-enabled` | `0.35` / `60` / `true` | 真余弦相似度门槛（`[-1,1]`）、RRF 融合常数与知识异步解析向量化开关 |
 | `knows.chat.legacy-send-enabled` | `true` | M2 兼容过渡开关：保留旧 `POST /knows/chat/send`（底层已切入 `AiGateway` + `HybridRagEngine`），待 M3 前端切至 `/knows/sessions/{id}/turns` 后可关停 |
 | `knows.ai.budget.enabled` / `mode` / `daily-micros` / `monthly-micros` | `false` / `enforce` / `50000000` / `1000000000` | 平台级 AI 成本护栏（独立于角色配额 `QuotaRateLimiter`；1 元 = 1,000,000 micros；支持 `warn-only` 灰度观察与 `enforce` 100% 阻断） |
+| `knows.auth.legacy-token-enabled` / `cookie-secure` / `cookie-same-site` | `true` / `false`（生产 HTTPS 设 `true`）/ `Lax` | M3 多端会话撤销配置：保留旧 RuoYi JWT 兼容过渡窗口；Web/管理端 Refresh Token 走独立 `HttpOnly` Cookie（`KNOWS_C_REFRESH` / `KNOWS_ADMIN_REFRESH`）并强制 `X-Knows-Csrf` 与同源校验 |
+| `knows.auth.sms.provider` / `knows.auth.wechat.provider` | `stub` / `stub` | 本地/测试默认安全开发桩（禁 `prod` 启用）；生产经 `KNOWS_SMS_PROVIDER`/`SMS_*` 与 `KNOWS_WX_MP_PROVIDER`/`WX_MP_*` 环境变量切换真实通道 |
 | `knows.rag.rerank-enabled` | `true` | 是否启用 gte-rerank 精排。关闭=只走混合召回粗排；重排失败会自动降级为粗排顺序，不影响主链路 |
 | `knows.rag.rerank-model` / `rerank-timeout-ms` | `gte-rerank-v2` / `800` | 重排模型与超时。**若模型名/端点与实际不符，表现是"重排静默降级、评测指标无变化"，需看日志 `[重排] 调用失败` 确认** |
 | `knows.notify.weekly-cron` | `0 0 20 ? * SUN` | 周报生成时间（默认周日 20:00）。改 cron 需重启；如需管理员在「系统监控→定时任务」维护，可另注册 `sys_job`（`invoke_target = knowsNotifyTask.sendWeeklyReports`），**不要两套同时启用** |
@@ -131,6 +135,8 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑪ `knows_m2_ai_gateway_20261226.sql` | ① | 新建 `knows_ai_usage_ledger`/`knows_ai_price_rule` 与 `knows:ai:usage:list` 权限（仅 role 1/3，**待人工验证**） |
 | ⑫ `knows_m2_turn_sse_20261226.sql` | ① | 新建 `knows_chat_turn`/`knows_turn_event` 及 `knows_chat_record` 补 `turn_id`/`citations_json`（**待人工验证**） |
 | ⑬ `knows_m2_rag_qdrant_20261226.sql` | ①⑤⑩ | 新建文档/切片/集合状态三表、扩展评测表与样本、`knows:rag:reconcile` 权限与存量映射（**待人工验证**） |
+| ⑭ `knows_m3_auth_session_20261226.sql` | ① | 新建多端统一账号、外部身份绑定、服务端会话与短信审计 4 表并回填存量手机号（**待人工验证**） |
+| ⑮ `knows_m3_admin_menu_20261226.sql` | ①⑪ | 注册管理后台「AI 成本与用量」菜单（`knows/usage/index`）并仅授权 role 1/3（**待人工验证**） |
 
 > ⚠️ **最常见的失败**：先跑了 ⑥ 而没跑 ④ → `execute st` 报 `Table 'knows.knows_job_application' doesn't exist`。
 > 为什么前两句 `set`/`prepare` 显示成功？因为它们只构造、编译语句，**不碰表**；而且我原来的守卫只检查「列是否存在」——
@@ -261,11 +267,13 @@ cd vue/RuoYi-Vue3 && pnpm install && pnpm dev            # http://localhost:1024
    ```
    - `api` 激活 `SPRING_PROFILES_ACTIVE=druid,dashscope,api`（`knows.worker.enabled=false`、`knows.worker.scheduled-enabled=false`），只对外提供 HTTP/SSE，不消费队列不跑定时任务；
    - `worker` 激活 `SPRING_PROFILES_ACTIVE=druid,dashscope,worker`，不发布任何宿主端口，独立消费 Redis Streams（`stream:task:resume`、`stream:task:weekly`）并执行 `@Scheduled + ShedLock`。
-3. **执行 SQL 迁移**：按 §2 顺序在目标 MySQL 8.4 实例执行 ①~⑬，并用 M1/M2 各增量脚本末尾的只读查询核验表/列/权限/`sys_job` 状态。
-4. **M2 可选环境变量（AI Gateway 备用供应商、平台预算与 Qdrant）**：
+3. **执行 SQL 迁移**：按 §2 顺序在目标 MySQL 8.4 实例执行 ①~⑮，并用 M1/M2/M3 各增量脚本末尾的只读查询核验表/列/权限/`sys_job` 状态。
+4. **M2/M3 可选环境变量、契约校验与双壳路由说明**：
    - Qdrant：`KNOWS_RAG_QDRANT_ENABLED=true`、`QDRANT_URL=http://qdrant:6333`、`QDRANT_API_KEY`（内网可留空，跨网必设强口令）；
    - 备用供应商（OpenAI 兼容协议，未配 Key 自动跳过）：`KNOWS_AI_FALLBACK_ENABLED=true`、`AI_FALLBACK_BASE_URL`、`AI_FALLBACK_API_KEY`、`AI_FALLBACK_MODEL`（默认 `deepseek-chat`）；
-   - 平台成本预算护栏（独立于角色配额，建议上线首周先 `warn-only` 灰度）：`knows.ai.budget.enabled=true`、`knows.ai.budget.mode=warn-only|enforce`、`daily-micros` / `monthly-micros`。
+   - 平台成本预算护栏（独立于角色配额，建议上线首周先 `warn-only` 灰度）：`knows.ai.budget.enabled=true`、`knows.ai.budget.mode=warn-only|enforce`、`daily-micros` / `monthly-micros`；
+   - 多端认证与 Cookie/CSRF：HTTPS 生产必须设 `KNOWS_AUTH_COOKIE_SECURE=true`，Web 刷新 `/knows/auth/refresh` 走 `HttpOnly` Cookie + `X-Knows-Csrf` 同源头，小程序带 `X-Client-Type: mini_program` 走响应体；前端 C 端独立消费级路由位于 `/app/**`（含 `/app/login`、`/app/start`、`/app/chat`、`/app/security`），管理后台沿用 `/index` 与 `/knows/**`；
+   - 契约同步与漂移校验：改动 `contracts/errors.yaml`、`contracts/events/turn-events.schema.json` 或 `contracts/generated/openapi.yaml` 后执行 `node scripts/generate-contracts.mjs`，并在提交前运行 `node scripts/generate-contracts.mjs --check`（已集成进 `node scripts/run-guards.mjs` 第 7 项守卫）。
 5. **运行态核验命令**：
    ```bash
    # 1) 验证 redis-core 为 noeviction + AOF，redis-cache 为 volatile-lru
