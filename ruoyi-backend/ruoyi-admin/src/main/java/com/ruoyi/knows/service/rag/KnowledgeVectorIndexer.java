@@ -17,11 +17,11 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 知识向量索引维护（方案A）
- * 依赖 spring-ai-alibaba 自动装配的 DashScopeEmbeddingModel（text-embedding-v3），与对话模型共用 DASHSCOPE_API_KEY。
- * 铁律：embedding 缺失或单行失败 → 吞异常仅告警，绝不阻断知识 CRUD；查询端对无向量行自动按关键词降级。
+ * 知识向量索引维护兼容壳（M2 保留旧 MySQL 向量表回退能力）。
  *
- * @author 太馨元
+ * <p>M2 开启 {@code knows.rag.async-ingest-enabled=true} 后，上传/CRUD/全量重建均走
+ * {@link com.ruoyi.knows.rag.ingest.KnowledgeIngestCoordinator} 与 Qdrant 异步流水线；
+ * 本类仅在关闭异步入库开关或历史兼容路径下生效，embedding 缺失/异常吞错不阻断 CRUD。</p>
  */
 @Component
 public class KnowledgeVectorIndexer {
@@ -48,21 +48,18 @@ public class KnowledgeVectorIndexer {
     }
 
     /**
-     * 知识块入库/变更后同步建向量（覆盖式：先清旧再插，天然幂等，重复编辑安全）。
+     * 知识块入库/变更后同步建向量（旧兼容模式，覆盖式幂等）。
      *
      * @return true=向量成功入库；false=跳过（embedding 不可用 / 入参不合法 / embed 异常）
      */
     public boolean index(KnowsKnowledge k) {
-        if (k == null || k.getKnowledgeId() == null) {
-            return false;
-        }
-        if (!StringUtils.hasText(k.getContent())) {
+        if (k == null || k.getKnowledgeId() == null || !StringUtils.hasText(k.getContent())) {
             return false;
         }
         EmbeddingModel em = embeddingProvider.getIfAvailable();
         if (em == null) {
             if (embeddingMissingWarned.compareAndSet(false, true)) {
-                log.warn("DashScopeEmbeddingModel 未装配（检查 spring.ai.dashscope.embedding 配置），知识向量索引停用，检索降级为纯关键词");
+                log.warn("DashScopeEmbeddingModel 未装配，旧知识向量索引停用");
             }
             return false;
         }
@@ -81,12 +78,12 @@ public class KnowledgeVectorIndexer {
             vectorMapper.insert(row);
             return true;
         } catch (Exception e) {
-            log.warn("知识向量化失败 knowledgeId={}, err={}", k.getKnowledgeId(), e.getMessage());
+            log.warn("旧知识向量化失败 knowledgeId={}, err={}", k.getKnowledgeId(), e.getMessage());
             return false;
         }
     }
 
-    /** 删除向量行（物理删；主表删除是逻辑删 del_flag，此处同步清理避免脏向量） */
+    /** 删除旧向量表行（幂等清理避免脏向量） */
     public void deleteByKnowledgeId(Long knowledgeId) {
         if (knowledgeId == null) {
             return;
@@ -94,11 +91,7 @@ public class KnowledgeVectorIndexer {
         vectorMapper.deleteById(knowledgeId);
     }
 
-    /**
-     * 存量回填 / 修复：遍历全部启用知识块行重建向量（MP 对逻辑删除列自动过滤）。
-     *
-     * @return 成功行数
-     */
+    /** 存量旧向量表同步回填（仅在关闭异步入库开关时由旧路径触发） */
     public int reindexAllActive() {
         List<KnowsKnowledge> rows = knowledgeMapper.selectList(new LambdaQueryWrapper<KnowsKnowledge>()
                 .eq(KnowsKnowledge::getStatus, "0"));
@@ -108,7 +101,7 @@ public class KnowledgeVectorIndexer {
                 ok++;
             }
         }
-        log.info("知识向量重建完成 total={}, ok={}", rows.size(), ok);
+        log.info("旧知识向量表重建完成 total={}, ok={}", rows.size(), ok);
         return ok;
     }
 }

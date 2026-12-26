@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.knows.mapper.KnowsKnowledgeChunkMapper">
+
+    <sql id="chunkColumns">
+        c.chunk_id, c.doc_id, c.legacy_knowledge_id, c.chunk_index, c.title, c.content,
+        c.char_count, c.token_count, c.content_hash, c.status, c.embedding_model,
+        c.embedding_version, c.qdrant_collection, c.del_flag, c.create_by, c.create_time,
+        c.update_by, c.update_time, c.remark
+    </sql>
+
+    <select id="selectReindexBatchAfterId" resultType="com.ruoyi.knows.domain.KnowsKnowledgeChunk">
+        SELECT <include refid="chunkColumns"/>
+        FROM knows_knowledge_chunk c
+        INNER JOIN knows_knowledge_document d ON c.doc_id = d.doc_id
+        WHERE c.chunk_id &gt; #{afterChunkId}
+          AND c.del_flag = '0'
+          AND c.status IN ('PENDING', 'EMBEDDED', 'READY')
+          AND d.del_flag = '0'
+          AND d.status IN ('UPLOADED', 'PROCESSING', 'READY')
+        ORDER BY c.chunk_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectReadyChunkIds" resultType="java.lang.Long">
+        SELECT c.chunk_id
+        FROM knows_knowledge_chunk c
+        INNER JOIN knows_knowledge_document d ON c.doc_id = d.doc_id
+        WHERE c.del_flag = '0'
+          AND c.status = 'READY'
+          AND d.del_flag = '0'
+          AND d.status = 'READY'
+        ORDER BY c.chunk_id ASC
+    </select>
+
+    <select id="countReadyChunks" resultType="long">
+        SELECT COUNT(*)
+        FROM knows_knowledge_chunk c
+        INNER JOIN knows_knowledge_document d ON c.doc_id = d.doc_id
+        WHERE c.del_flag = '0'
+          AND c.status = 'READY'
+          AND d.del_flag = '0'
+          AND d.status = 'READY'
+    </select>
+
+    <select id="selectAllChunkIdsByDocId" resultType="java.lang.Long">
+        SELECT chunk_id
+        FROM knows_knowledge_chunk
+        WHERE doc_id = #{docId}
+        ORDER BY chunk_id ASC
+    </select>
+
+    <update id="markChunksDeletedByDocId">
+        UPDATE knows_knowledge_chunk
+        SET status = 'DELETED',
+            del_flag = '2',
+            update_time = NOW()
+        WHERE doc_id = #{docId}
+          AND (status &lt;&gt; 'DELETED' OR del_flag &lt;&gt; '2')
+    </update>
+
+    <update id="markChunksReady">
+        UPDATE knows_knowledge_chunk
+        SET status = 'READY',
+            embedding_model = #{embeddingModel},
+            embedding_version = #{embeddingVersion},
+            qdrant_collection = #{collectionName},
+            update_time = NOW()
+        WHERE doc_id = #{docId}
+          AND del_flag = '0'
+          AND chunk_id IN
+        <foreach collection="chunkIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <select id="selectDistinctDocIdsByChunkIds" resultType="java.lang.Long">
+        SELECT DISTINCT doc_id
+        FROM knows_knowledge_chunk
+        WHERE del_flag = '0'
+          AND chunk_id IN
+        <foreach collection="chunkIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="selectMismatchedCollectionDocIds" resultType="java.lang.Long">
+        SELECT DISTINCT c.doc_id
+        FROM knows_knowledge_chunk c
+        INNER JOIN knows_knowledge_document d ON c.doc_id = d.doc_id
+        WHERE c.del_flag = '0'
+          AND c.status = 'READY'
+          AND d.del_flag = '0'
+          AND d.status = 'READY'
+          AND (c.qdrant_collection IS NULL OR c.qdrant_collection = '' OR c.qdrant_collection &lt;&gt; #{collectionName})
+        LIMIT #{limit}
+    </select>
+</mapper>
