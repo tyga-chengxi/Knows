@@ -47,6 +47,9 @@
         <el-col :span="1.5">
           <el-button plain icon="DataLine" @click="evalOpen = true" v-hasPermi="['knows:rag:eval']">检索评测</el-button>
         </el-col>
+        <el-col :span="1.5">
+          <el-button plain icon="DocumentChecked" @click="ingestOpen = true" v-hasPermi="['knows:knowledge:list']">入库状态</el-button>
+        </el-col>
         <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
       </el-row>
 
@@ -217,6 +220,7 @@
 
     <!-- 检索评测（运维入口：只检索不生成，用于验证检索链路改动的正负收益） -->
     <RagEvalDialog v-model="evalOpen" />
+    <DocumentIngestDrawer v-model="ingestOpen" />
   </div>
 </template>
 
@@ -225,6 +229,7 @@ import { listKnowledge, getKnowledge, addKnowledge, updateKnowledge, delKnowledg
 import { listAvailableCareers } from "@/api/knows/career"
 import auth from "@/plugins/auth"
 import RagEvalDialog from './components/RagEvalDialog.vue'
+import DocumentIngestDrawer from './components/DocumentIngestDrawer.vue'
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = useDict("sys_normal_disable")
@@ -247,6 +252,7 @@ const uploadForm = reactive({ file: null, tags: '', source: '', isPublic: '0', c
 
 /** 检索评测弹窗 */
 const evalOpen = ref(false)
+const ingestOpen = ref(false)
 
 /** 职业下拉（挂载/展示用） */
 const careerOptions = ref([])

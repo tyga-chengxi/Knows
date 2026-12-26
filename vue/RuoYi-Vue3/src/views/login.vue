@@ -9,7 +9,12 @@
 
     <!-- 居中登录卡片 -->
     <div class="login-card">
-      <el-form ref="loginRef" :model="loginForm" :rules="loginRules" class="login-form">
+      <div class="login-mode-tabs" role="tablist">
+        <button type="button" :class="{ active: loginMode === 'account' }" @click="loginMode = 'account'">账号密码登录</button>
+        <button type="button" :class="{ active: loginMode === 'phone' }" @click="loginMode = 'phone'">手机号验证码登录</button>
+      </div>
+
+      <el-form v-show="loginMode === 'account'" ref="loginRef" :model="loginForm" :rules="loginRules" class="login-form">
         <h3 class="title">登录</h3>
         <p class="subtitle">欢迎回来，继续你的面试准备</p>
 
@@ -68,11 +73,40 @@
         </el-button>
 
         <div class="login-actions">
+          <router-link class="link-type" :to="'/app/login'">C 端登录</router-link>
           <router-link v-if="register" class="link-type" :to="'/register'">立即注册</router-link>
         </div>
 
         <div class="agreement">
           登录即代表同意<a href="#">《用户协议》</a>与<a href="#">《隐私政策》</a>
+        </div>
+      </el-form>
+
+      <el-form v-show="loginMode === 'phone'" ref="phoneRef" :model="phoneForm" :rules="phoneRules" class="login-form">
+        <h3 class="title">手机号登录</h3>
+        <p class="subtitle">使用绑定手机号快捷登录</p>
+
+        <el-form-item prop="phone">
+          <el-input v-model.trim="phoneForm.phone" size="large" maxlength="11" placeholder="请输入 11 位手机号" />
+        </el-form-item>
+
+        <el-form-item prop="code" class="code-item">
+          <div class="code-row">
+            <el-input v-model.trim="phoneForm.code" size="large" maxlength="6" placeholder="短信验证码" @keyup.enter="handlePhoneLogin" />
+            <el-button size="large" class="sms-btn" :disabled="smsCountdown > 0 || smsSending" :loading="smsSending" @click="handleSendSms">
+              {{ smsCountdown > 0 ? `${smsCountdown}s` : '获取验证码' }}
+            </el-button>
+          </div>
+        </el-form-item>
+
+        <el-button :loading="phoneLoading" size="large" type="primary" class="login-btn" @click.prevent="handlePhoneLogin">
+          <span v-if="!phoneLoading">登 录</span>
+          <span v-else>登 录 中...</span>
+        </el-button>
+
+        <div class="login-actions">
+          <router-link class="link-type" :to="'/app/login'">C 端登录</router-link>
+          <router-link v-if="register" class="link-type" :to="'/register'">立即注册</router-link>
         </div>
       </el-form>
     </div>
@@ -86,6 +120,12 @@
 
 <script setup>
 import { getCodeImg } from "@/api/login"
+import { ElMessage } from "element-plus"
+import { API_ENDPOINTS } from "@knows/contracts/api-paths"
+import { getErrorMessage } from "@knows/contracts/errors"
+import request from "@/utils/request"
+import { setToken } from "@/utils/auth"
+import useLockStore from '@/store/modules/lock'
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import { buildPostLoginTarget } from "@/utils/routeGuard"
@@ -114,6 +154,16 @@ const loginRules = {
 
 const codeUrl = ref("")
 const loading = ref(false)
+const loginMode = ref("account")
+const phoneForm = ref({ phone: "", code: "" })
+const phoneRules = {
+  phone: [{ required: true, pattern: /^1\d{10}$/, trigger: "blur", message: "请输入有效的 11 位手机号" }],
+  code: [{ required: true, min: 4, max: 6, trigger: "blur", message: "请输入短信验证码" }]
+}
+const phoneLoading = ref(false)
+const smsSending = ref(false)
+const smsCountdown = ref(0)
+let smsTimer = null
 // 验证码开关
 const captchaEnabled = ref(true)
 // 注册开关：外部开放，固定显示「立即注册」入口。
@@ -180,6 +230,67 @@ function getCookie() {
 
 getCode()
 getCookie()
+
+async function handleSendSms() {
+  if (!/^1\d{10}$/.test(phoneForm.value.phone)) {
+    ElMessage.warning("请先输入有效的 11 位手机号")
+    return
+  }
+  smsSending.value = true
+  try {
+    await request({
+      url: API_ENDPOINTS.sendSmsCode.path,
+      method: "post",
+      headers: { isToken: false },
+      data: { phone: phoneForm.value.phone, scene: "login" }
+    })
+    ElMessage.success("验证码已发送")
+    smsCountdown.value = 60
+    smsTimer = setInterval(() => {
+      smsCountdown.value -= 1
+      if (smsCountdown.value <= 0) {
+        clearInterval(smsTimer)
+        smsTimer = null
+      }
+    }, 1000)
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err?.code, err?.message || "验证码发送失败"))
+  } finally {
+    smsSending.value = false
+  }
+}
+
+function handlePhoneLogin() {
+  proxy.$refs.phoneRef.validate(async valid => {
+    if (!valid) return
+    phoneLoading.value = true
+    try {
+      const res = await request({
+        url: API_ENDPOINTS.loginByPhoneCode.path,
+        method: "post",
+        headers: { isToken: false },
+        data: { phone: phoneForm.value.phone, code: phoneForm.value.code, clientType: "admin" }
+      })
+      const payload = res?.data ?? res
+      const token = payload?.accessToken || payload?.token
+      if (!token) {
+        ElMessage.error("登录响应缺少有效令牌")
+        return
+      }
+      setToken(token)
+      useLockStore().unlockScreen()
+      router.push(buildPostLoginTarget(redirect.value, route.query))
+    } catch (err) {
+      ElMessage.error(getErrorMessage(err?.code, err?.message || "手机号登录失败"))
+    } finally {
+      phoneLoading.value = false
+    }
+  })
+}
+
+onBeforeUnmount(() => {
+  if (smsTimer) clearInterval(smsTimer)
+})
 </script>
 
 <style lang='scss' scoped>
@@ -276,6 +387,30 @@ getCookie()
   }
   to {
     opacity: 1;
+  }
+}
+
+.login-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 22px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  button {
+    height: 36px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 13px;
+    cursor: pointer;
+    &.active {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      font-weight: 600;
+    }
   }
 }
 
@@ -378,7 +513,8 @@ getCookie()
   }
   .login-actions {
     margin-top: 10px;
-    text-align: right;
+    display: flex;
+    justify-content: space-between;
     .link-type {
       color: rgba(255, 255, 255, 0.7);
       font-size: 13px;

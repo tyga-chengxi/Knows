@@ -1,0 +1,69 @@
+// Knows C 端消费级 Design Tokens（严格限定在 .knows-consumer-shell 作用域内）
+// 颜色沿用 Element Plus 主题变量（--el-color-primary 等），避免与管理后台全局样式冲突
+
+.knows-consumer-shell {
+  // 品牌与语义色彩（继承 Element Plus 主题变量）
+  --knows-brand: var(--el-color-primary);
+  --knows-brand-soft: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  --knows-brand-border: color-mix(in srgb, var(--el-color-primary) 28%, transparent);
+  --knows-surface: var(--el-bg-color);
+  --knows-surface-page: var(--el-bg-color-page);
+  --knows-surface-muted: var(--el-fill-color-light);
+  --knows-text-primary: var(--el-text-color-primary);
+  --knows-text-regular: var(--el-text-color-regular);
+  --knows-text-secondary: var(--el-text-color-secondary);
+  --knows-border: var(--el-border-color-light);
+  --knows-border-subtle: var(--el-border-color-lighter);
+
+  // 间距尺度
+  --knows-space-1: 4px;
+  --knows-space-2: 8px;
+  --knows-space-3: 12px;
+  --knows-space-4: 16px;
+  --knows-space-5: 20px;
+  --knows-space-6: 24px;
+  --knows-space-8: 32px;
+
+  // 圆角尺度
+  --knows-radius-sm: 6px;
+  --knows-radius-md: 10px;
+  --knows-radius-lg: 14px;
+  --knows-radius-xl: 18px;
+  --knows-radius-pill: 999px;
+
+  // 字号与行高尺度
+  --knows-font-xs: 12px;
+  --knows-font-sm: 13px;
+  --knows-font-base: 14px;
+  --knows-font-md: 16px;
+  --knows-font-lg: 18px;
+  --knows-font-xl: 22px;
+  --knows-line-height: 1.5;
+
+  // 阴影层级
+  --knows-shadow-sm: 0 2px 8px color-mix(in srgb, var(--el-text-color-primary) 6%, transparent);
+  --knows-shadow-md: 0 8px 24px color-mix(in srgb, var(--el-text-color-primary) 10%, transparent);
+
+  // 布局尺寸与移动端安全区
+  --knows-header-height: 58px;
+  --knows-bottom-bar-height: 58px;
+  --knows-content-max-width: 1180px;
+  --knows-safe-top: env(safe-area-inset-top, 0px);
+  --knows-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --knows-safe-left: env(safe-area-inset-left, 0px);
+  --knows-safe-right: env(safe-area-inset-right, 0px);
+
+  min-height: 100vh;
+  background-color: var(--knows-surface-page);
+  color: var(--knows-text-primary);
+  font-size: var(--knows-font-base);
+  line-height: var(--knows-line-height);
+  -webkit-font-smoothing: antialiased;
+
+  .knows-card {
+    background: var(--knows-surface);
+    border: 1px solid var(--knows-border-subtle);
+    border-radius: var(--knows-radius-lg);
+    box-shadow: var(--knows-shadow-sm);
+  }
+}

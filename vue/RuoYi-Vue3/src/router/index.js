@@ -1,6 +1,7 @@
 import { createWebHistory, createRouter } from 'vue-router'
 /* Layout */
 import Layout from '@/layout'
+import ConsumerLayout from '@/layout/ConsumerLayout.vue'
 
 /**
  * Note: 路由配置项
@@ -41,6 +42,62 @@ export const constantRoutes = [
     path: '/login',
     component: () => import('@/views/login'),
     hidden: true
+  },
+  {
+    path: '/app/login',
+    component: () => import('@/views/knows/login/ConsumerLogin.vue'),
+    hidden: true,
+    meta: { title: '登录' }
+  },
+  {
+    path: '/app',
+    component: ConsumerLayout,
+    hidden: true,
+    redirect: '/app/start',
+    children: [
+      {
+        path: 'start',
+        component: () => import('@/views/knows/start/index.vue'),
+        name: 'AppStart',
+        meta: { title: '开始面试', activeNav: '/app/start' }
+      },
+      {
+        path: 'chat',
+        component: () => import('@/views/knows/chat/index.vue'),
+        name: 'AppChat',
+        meta: { title: 'AI 面试', activeNav: '/app/start', hideMobileNav: true }
+      },
+      {
+        path: 'review',
+        component: () => import('@/views/knows/review/index.vue'),
+        name: 'AppReview',
+        meta: { title: '面试复盘', activeNav: '/app/review' }
+      },
+      {
+        path: 'resume',
+        component: () => import('@/views/knows/resume/index.vue'),
+        name: 'AppResume',
+        meta: { title: '简历分析', activeNav: '/app/resume' }
+      },
+      {
+        path: 'application',
+        component: () => import('@/views/knows/application/index.vue'),
+        name: 'AppApplication',
+        meta: { title: '投递日志', activeNav: '/app/application' }
+      },
+      {
+        path: 'report',
+        component: () => import('@/views/knows/report/index.vue'),
+        name: 'AppReport',
+        meta: { title: '学习周报', activeNav: '/app/report' }
+      },
+      {
+        path: 'security',
+        component: () => import('@/views/knows/security/index.vue'),
+        name: 'AppSecurity',
+        meta: { title: '账号安全', activeNav: '/app/security' }
+      }
+    ]
   },
   {
     path: '/register',
