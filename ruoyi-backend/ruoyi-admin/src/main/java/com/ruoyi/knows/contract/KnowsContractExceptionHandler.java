@@ -4,10 +4,12 @@ import com.ruoyi.knows.ai.gateway.AiBudgetExceededException;
 import com.ruoyi.knows.ai.gateway.AiGatewayException;
 import com.ruoyi.knows.ai.gateway.AiMidStreamException;
 import com.ruoyi.knows.common.logging.TraceIds;
+import com.ruoyi.knows.ratelimit.KnowsRateLimitException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -78,6 +80,23 @@ public class KnowsContractExceptionHandler {
                 mapped.code(), status, traceId, ex.getMessage());
         Map<String, Object> data = Map.of("retryable", ex.isRetryable());
         return buildResponse(status, ApiErrorResponse.of(mapped, mapped.userMessage(), data, traceId));
+    }
+
+    @ExceptionHandler(KnowsRateLimitException.class)
+    public ResponseEntity<ApiErrorResponse> handleRateLimit(KnowsRateLimitException ex) {
+        String traceId = currentTraceId();
+        log.warn("[Contract] rate limit exceeded rule={} dim={} current={}/{} retryAfter={}s traceId={}",
+                ex.getRule(), ex.getDimension(), ex.getCurrent(), ex.getLimit(), ex.getRetryAfterSeconds(), traceId);
+        Map<String, Object> data = Map.of(
+                "rule", ex.getRule() == null ? "" : ex.getRule(),
+                "dimension", ex.getDimension() == null ? "" : ex.getDimension(),
+                "retryAfterSeconds", ex.getRetryAfterSeconds(),
+                "retryable", true
+        );
+        return ResponseEntity.status(KnowsErrorCode.RATE_LIMITED.httpStatus())
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(ApiErrorResponse.of(KnowsErrorCode.RATE_LIMITED, null, data, traceId));
     }
 
     private static ResponseEntity<ApiErrorResponse> buildResponse(int status, ApiErrorResponse body) {

@@ -8,8 +8,10 @@ import com.ruoyi.knows.domain.KnowsAiPriceRule;
 import com.ruoyi.knows.domain.KnowsAiUsageLedger;
 import com.ruoyi.knows.mapper.KnowsAiPriceRuleMapper;
 import com.ruoyi.knows.mapper.KnowsAiUsageLedgerMapper;
+import com.ruoyi.knows.observability.KnowsMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -34,6 +36,7 @@ public class AiUsageLedgerService {
     private final KnowsAiUsageLedgerMapper ledgerMapper;
     private final KnowsAiPriceRuleMapper priceRuleMapper;
     private final AiPlatformBudgetGuard budgetGuard;
+    private KnowsMetrics metrics = KnowsMetrics.NOOP;
 
     public AiUsageLedgerService(KnowsAiUsageLedgerMapper ledgerMapper,
                                 KnowsAiPriceRuleMapper priceRuleMapper,
@@ -41,6 +44,11 @@ public class AiUsageLedgerService {
         this.ledgerMapper = ledgerMapper;
         this.priceRuleMapper = priceRuleMapper;
         this.budgetGuard = budgetGuard;
+    }
+
+    @Autowired(required = false)
+    public void setMetrics(KnowsMetrics metrics) {
+        this.metrics = metrics == null ? KnowsMetrics.NOOP : metrics;
     }
 
     /** 写入一条物理尝试台账并累加平台预算；台账落库异常只记告警不阻断主流程 */
@@ -51,6 +59,8 @@ public class AiUsageLedgerService {
         AiUsage usage = record.usage() == null ? AiUsage.empty() : record.usage();
         KnowsAiPriceRule rule = resolveActivePrice(record.provider(), record.model());
         long costMicros = AiCostCalculator.computeMicros(usage, rule);
+        metrics.recordAiUsage(record.provider(), record.model(),
+                usage.promptTokens(), usage.completionTokens(), costMicros);
 
         KnowsAiUsageLedger entity = new KnowsAiUsageLedger();
         entity.setTurnId(record.turnId());

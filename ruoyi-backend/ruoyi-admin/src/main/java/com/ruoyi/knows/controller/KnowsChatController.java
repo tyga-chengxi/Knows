@@ -15,6 +15,8 @@ import com.ruoyi.knows.domain.KnowsChatRecord;
 import com.ruoyi.knows.domain.KnowsInterviewer;
 import com.ruoyi.knows.domain.KnowsInterviewSession;
 import com.ruoyi.knows.mapper.KnowsInterviewerMapper;
+import com.ruoyi.knows.ratelimit.KnowsRateLimit;
+import com.ruoyi.knows.ratelimit.RateLimitDimension;
 import com.ruoyi.knows.service.IKnowsChatService;
 import com.ruoyi.knows.service.IKnowsSessionService;
 import com.ruoyi.knows.service.AiService;
@@ -108,6 +110,7 @@ public class KnowsChatController extends BaseController {
     }
 
     /** ③ 发送消息（SSE 流式，M2 保留兼容过渡窗口并内切 AiGateway） */
+    @KnowsRateLimit(rule = "ai-turn", dimension = RateLimitDimension.IP_AND_USER, windowSeconds = 60, maxRequests = 20)
     @PreAuthorize("@ss.hasPermi('knows:chat:send')")
     @PostMapping("/send")
     public SseEmitter send(@RequestBody Map<String, Object> body) {

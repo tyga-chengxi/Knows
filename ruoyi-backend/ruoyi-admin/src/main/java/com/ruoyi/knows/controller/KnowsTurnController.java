@@ -3,6 +3,8 @@ package com.ruoyi.knows.controller;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.knows.ratelimit.KnowsRateLimit;
+import com.ruoyi.knows.ratelimit.RateLimitDimension;
 import com.ruoyi.knows.turn.TurnEventsResponse;
 import com.ruoyi.knows.turn.TurnService;
 import com.ruoyi.knows.turn.TurnSubmitResult;
@@ -36,6 +38,7 @@ public class KnowsTurnController extends BaseController {
     }
 
     /** 提交新回合（幂等，成功返回 HTTP 202 Accepted；同会话活跃冲突返回 HTTP 409） */
+    @KnowsRateLimit(rule = "ai-turn", dimension = RateLimitDimension.IP_AND_USER, windowSeconds = 60, maxRequests = 20)
     @PreAuthorize("@ss.hasPermi('knows:chat:send')")
     @PostMapping("/sessions/{sessionId}/turns")
     public ResponseEntity<AjaxResult> submitTurn(

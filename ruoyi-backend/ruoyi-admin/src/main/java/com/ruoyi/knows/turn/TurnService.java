@@ -15,6 +15,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import com.ruoyi.knows.domain.KnowsChatTurn;
 import com.ruoyi.knows.mapper.KnowsChatTurnMapper;
+import com.ruoyi.knows.observability.KnowsMetrics;
 import com.ruoyi.knows.queue.TaskQueue;
 import com.ruoyi.knows.queue.TaskStream;
 import com.ruoyi.knows.queue.TaskSubmitRequest;
@@ -23,6 +24,7 @@ import com.ruoyi.knows.rag.RagCitation;
 import com.ruoyi.knows.service.IKnowsSessionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -68,6 +70,7 @@ public class TurnService {
     private final KnowsAuthRevocationBus revocationBus;
     private final ConcurrentHashMap<Long, QuotaReservation> localReservations = new ConcurrentHashMap<>();
     private final Set<ActiveSse> activeSses = ConcurrentHashMap.newKeySet();
+    private KnowsMetrics metrics = KnowsMetrics.NOOP;
     private AutoCloseable revocationSub;
 
     public TurnService(KnowsChatTurnMapper turnMapper, IKnowsSessionService sessionService,
@@ -89,6 +92,11 @@ public class TurnService {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.scheduledExecutor = scheduledExecutor;
         this.revocationBus = revocationBus;
+    }
+
+    @Autowired(required = false)
+    public void setMetrics(KnowsMetrics metrics) {
+        this.metrics = metrics == null ? KnowsMetrics.NOOP : metrics;
     }
 
     @PostConstruct
@@ -116,6 +124,7 @@ public class TurnService {
             boolean matchSid = event.sessionId() == null || event.sessionId().isBlank()
                     || event.sessionId().equals(sub.authSessionId());
             if (matchUser && matchSid) {
+                metrics.recordSseEvent("revoked_close");
                 sub.terminateRevoked();
             }
         }
@@ -217,6 +226,7 @@ public class TurnService {
     public SseEmitter subscribeSse(Long turnId, int afterSeq) {
         KnowsChatTurn turn = requireOwnedTurn(turnId);
         TurnSseSubscriptionLimiter.Lease lease = sseLimiter.acquire(turn.getUserId());
+        metrics.recordSseEvent(afterSeq > 0 ? "resume" : "connect");
         long timeoutMs = config == null ? 300_000L : Math.max(30_000L, config.getSseTimeoutMs());
         SseEmitter emitter = new SseEmitter(timeoutMs);
         AtomicBoolean closed = new AtomicBoolean(false);
@@ -238,6 +248,7 @@ public class TurnService {
         activeSses.add(holder[0]);
         emitter.onCompletion(cleanup);
         emitter.onTimeout(() -> {
+            metrics.recordSseEvent("timeout");
             cleanup.run();
             emitter.complete();
         });
@@ -280,6 +291,7 @@ public class TurnService {
     /** 协作取消回合：QUEUED 直接取消并退还配额，RUNNING 发取消信号由 worker 终止上游 */
     public TurnEventsResponse cancelTurn(Long turnId) {
         KnowsChatTurn turn = requireOwnedTurn(turnId);
+        metrics.recordSseEvent("cancel");
         TurnStatus status = TurnStatus.parse(turn.getStatus());
         if (status.isTerminal()) {
             return buildEventsResponse(turn, List.of(), 0);

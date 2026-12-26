@@ -10,6 +10,8 @@ import com.ruoyi.knows.rag.eval.RagEvalGateChecker;
 import com.ruoyi.knows.rag.eval.RagEvalGateChecker.GateCheckResult;
 import com.ruoyi.knows.rag.eval.RagEvalGateChecker.GateThresholds;
 import com.ruoyi.knows.rag.retrieve.HybridRagEngine;
+import com.ruoyi.knows.ratelimit.KnowsRateLimit;
+import com.ruoyi.knows.ratelimit.RateLimitDimension;
 import com.ruoyi.knows.service.RagEvalService;
 import com.ruoyi.knows.service.rag.HybridRetriever;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -56,6 +58,7 @@ public class KnowsRagEvalController extends BaseController {
      * 运行全量检索评测（支持 NORMAL / NO_ANSWER / FORBIDDEN / CHITCHAT 四类用例）。
      * body: { topN?:3, candidateLimit?:200, useRerank?:true, saveReport?:true }
      */
+    @KnowsRateLimit(rule = "rag", dimension = RateLimitDimension.GLOBAL, windowSeconds = 60, maxRequests = 5)
     @Log(title = "检索评测", businessType = BusinessType.OTHER)
     @PreAuthorize("@ss.hasPermi('knows:rag:eval')")
     @PostMapping("/eval")
@@ -99,6 +102,7 @@ public class KnowsRagEvalController extends BaseController {
     }
 
     /** 离线评测发布门禁校验（校验 Recall@10 >= 0.85、leakRate == 0、p95 <= 1500ms 及可选基线提升） */
+    @KnowsRateLimit(rule = "rag", dimension = RateLimitDimension.USER, windowSeconds = 60, maxRequests = 20)
     @PreAuthorize("@ss.hasPermi('knows:rag:report')")
     @PostMapping("/eval/gate")
     public AjaxResult gateCheck(@RequestBody(required = false) Map<String, Object> body) {

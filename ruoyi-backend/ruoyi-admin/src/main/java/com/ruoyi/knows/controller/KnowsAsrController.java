@@ -7,6 +7,8 @@ import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.knows.common.OwnerAccess;
 import com.ruoyi.knows.common.QuotaRateLimiter;
 import com.ruoyi.knows.common.QuotaReservation;
+import com.ruoyi.knows.ratelimit.KnowsRateLimit;
+import com.ruoyi.knows.ratelimit.RateLimitDimension;
 import com.ruoyi.knows.service.DashScopeAsrService;
 import com.ruoyi.knows.storage.AsrTempObjectService;
 import org.slf4j.Logger;
@@ -53,6 +55,7 @@ public class KnowsAsrController extends BaseController {
      * 语音识别：multipart 上传 WAV，识别后回填前端输入框。
      * 成功：{ code:200, text:"识别文本", sessionId:"..." }
      */
+    @KnowsRateLimit(rule = "upload", dimension = RateLimitDimension.IP_AND_USER, windowSeconds = 60, maxRequests = 15)
     @PreAuthorize("@ss.hasPermi('knows:asr:recognize')")
     @PostMapping("/recognize")
     public AjaxResult recognize(@RequestParam("file") MultipartFile file,

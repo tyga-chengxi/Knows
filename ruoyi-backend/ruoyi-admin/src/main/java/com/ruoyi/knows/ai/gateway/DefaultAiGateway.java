@@ -2,12 +2,14 @@ package com.ruoyi.knows.ai.gateway;
 
 import com.ruoyi.knows.ai.budget.AiPlatformBudgetGuard;
 import com.ruoyi.knows.ai.budget.AiUsageLedgerService;
+import com.ruoyi.knows.observability.KnowsMetrics;
 import io.github.resilience4j.bulkhead.Bulkhead;
 import io.github.resilience4j.bulkhead.BulkheadFullException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -35,6 +37,7 @@ public class DefaultAiGateway implements AiGateway {
     private final AiResilienceRegistry resilienceRegistry;
     private final AiPlatformBudgetGuard budgetGuard;
     private final AiUsageLedgerService ledgerService;
+    private KnowsMetrics metrics = KnowsMetrics.NOOP;
 
     public DefaultAiGateway(List<AiProviderAdapter> adapters,
                             AiResilienceRegistry resilienceRegistry,
@@ -44,6 +47,11 @@ public class DefaultAiGateway implements AiGateway {
         this.resilienceRegistry = resilienceRegistry;
         this.budgetGuard = budgetGuard;
         this.ledgerService = ledgerService;
+    }
+
+    @Autowired(required = false)
+    public void setMetrics(KnowsMetrics metrics) {
+        this.metrics = metrics == null ? KnowsMetrics.NOOP : metrics;
     }
 
     @Override
@@ -76,6 +84,7 @@ public class DefaultAiGateway implements AiGateway {
             recordFailure(request, provider, model, attemptNo, 0L, AiGatewayException.CODE_UPSTREAM_UNAVAILABLE);
             if (index + 1 < candidates.size()) {
                 log.warn("主供应商熔断打开，切换备用供应商: capability={} from={}", request.capability(), provider);
+                metrics.recordAiFallback(request.capability(), provider, candidates.get(index + 1).providerName(), "circuit_open");
                 return executeStreamCandidate(request, candidates, index + 1, userPermit);
             }
             return Flux.error(new AiGatewayException(
@@ -85,6 +94,7 @@ public class DefaultAiGateway implements AiGateway {
             cb.releasePermission();
             recordFailure(request, provider, model, attemptNo, 0L, AiGatewayException.CODE_CONCURRENCY_LIMITED);
             if (index + 1 < candidates.size()) {
+                metrics.recordAiFallback(request.capability(), provider, candidates.get(index + 1).providerName(), "bulkhead_full");
                 return executeStreamCandidate(request, candidates, index + 1, userPermit);
             }
             return Flux.error(new AiGatewayException(
@@ -103,7 +113,9 @@ public class DefaultAiGateway implements AiGateway {
                 .doOnNext(chunk -> {
                     if (chunk.text() != null && !chunk.text().isEmpty()) {
                         if (firstTokenEmitted.compareAndSet(false, true)) {
-                            ttftMs.set(System.currentTimeMillis() - startMs);
+                            long ttft = System.currentTimeMillis() - startMs;
+                            ttftMs.set(ttft);
+                            metrics.recordAiTtft(provider, model, ttft);
                         }
                         emittedText.append(chunk.text());
                     }
@@ -122,10 +134,12 @@ public class DefaultAiGateway implements AiGateway {
                                     TokenEstimator.estimatePrompt(request.prompt()),
                                     TokenEstimator.estimateText(emittedText.toString()));
                         }
+                        long elapsedMs = System.currentTimeMillis() - startMs;
+                        metrics.recordAiRequest(provider, model, request.capability(), "succeeded", elapsedMs);
                         ledgerService.recordAttempt(new AiUsageLedgerService.AttemptRecord(
                                 request.turnId(), request.taskId(), request.sessionId(), request.userId(),
                                 request.capability(), provider, model, attemptNo, usage,
-                                System.currentTimeMillis() - startMs, ttftMs.get(),
+                                elapsedMs, ttftMs.get(),
                                 "SUCCEEDED", "", request.traceId()));
                     }
                 })
@@ -134,6 +148,8 @@ public class DefaultAiGateway implements AiGateway {
                         // 主动取消不计入熔断失败率，直接释放许可
                         cb.releasePermission();
                         bulkhead.onComplete();
+                        long elapsedMs = System.currentTimeMillis() - startMs;
+                        metrics.recordAiRequest(provider, model, request.capability(), "cancelled", elapsedMs);
                         AiUsage usage = firstTokenEmitted.get()
                                 ? AiUsage.estimated(TokenEstimator.estimatePrompt(request.prompt()),
                                         TokenEstimator.estimateText(emittedText.toString()))
@@ -141,7 +157,7 @@ public class DefaultAiGateway implements AiGateway {
                         ledgerService.recordAttempt(new AiUsageLedgerService.AttemptRecord(
                                 request.turnId(), request.taskId(), request.sessionId(), request.userId(),
                                 request.capability(), provider, model, attemptNo, usage,
-                                System.currentTimeMillis() - startMs, ttftMs.get(),
+                                elapsedMs, ttftMs.get(),
                                 "CANCELLED", "", request.traceId()));
                     }
                 })
@@ -150,8 +166,10 @@ public class DefaultAiGateway implements AiGateway {
                         long durationNano = System.nanoTime() - startNano;
                         cb.onError(durationNano, TimeUnit.NANOSECONDS, error);
                         bulkhead.onComplete();
+                        long elapsedMs = System.currentTimeMillis() - startMs;
                         String errCode = firstTokenEmitted.get()
                                 ? AiGatewayException.CODE_MID_STREAM_FAILED : errorCodeOf(error);
+                        metrics.recordAiRequest(provider, model, request.capability(), "failed", elapsedMs);
                         AiUsage usage = firstTokenEmitted.get()
                                 ? AiUsage.estimated(TokenEstimator.estimatePrompt(request.prompt()),
                                         TokenEstimator.estimateText(emittedText.toString()))
@@ -159,7 +177,7 @@ public class DefaultAiGateway implements AiGateway {
                         ledgerService.recordAttempt(new AiUsageLedgerService.AttemptRecord(
                                 request.turnId(), request.taskId(), request.sessionId(), request.userId(),
                                 request.capability(), provider, model, attemptNo, usage,
-                                System.currentTimeMillis() - startMs, ttftMs.get(),
+                                elapsedMs, ttftMs.get(),
                                 "FAILED", errCode, request.traceId()));
                     }
                     if (firstTokenEmitted.get()) {
@@ -171,6 +189,7 @@ public class DefaultAiGateway implements AiGateway {
                     if (index + 1 < candidates.size()) {
                         log.warn("首 token 前主供应商失败，自动降级备用: capability={} from={} err={}",
                                 request.capability(), provider, safeMessage(error));
+                        metrics.recordAiFallback(request.capability(), provider, candidates.get(index + 1).providerName(), errorCodeOf(error));
                         return executeStreamCandidate(request, candidates, index + 1, userPermit);
                     }
                     return Flux.error(wrapGatewayException(error));
@@ -194,6 +213,7 @@ public class DefaultAiGateway implements AiGateway {
                 try {
                     AiChatResult result = executeProtected(provider, request.capability(),
                             () -> adapter.chat(request, model, attemptNo));
+                    metrics.recordAiRequest(provider, model, request.capability(), "succeeded", result.latencyMs());
                     ledgerService.recordAttempt(new AiUsageLedgerService.AttemptRecord(
                             request.turnId(), request.taskId(), request.sessionId(), request.userId(),
                             request.capability(), provider, model, attemptNo, result.usage(),
@@ -206,6 +226,7 @@ public class DefaultAiGateway implements AiGateway {
                     if (i + 1 < candidates.size()) {
                         log.warn("同步调用主供应商失败，降级备用: capability={} from={} err={}",
                                 request.capability(), provider, safeMessage(e));
+                        metrics.recordAiFallback(request.capability(), provider, candidates.get(i + 1).providerName(), errorCodeOf(e));
                     }
                 }
             }
@@ -295,6 +316,7 @@ public class DefaultAiGateway implements AiGateway {
 
     private void recordFailure(AiChatRequest request, String provider, String model,
                                int attemptNo, long latencyMs, String errorCode) {
+        metrics.recordAiRequest(provider, model, request.capability(), "failed", latencyMs);
         ledgerService.recordAttempt(new AiUsageLedgerService.AttemptRecord(
                 request.turnId(), request.taskId(), request.sessionId(), request.userId(),
                 request.capability(), provider, model, attemptNo, AiUsage.empty(),

@@ -5,9 +5,11 @@ import com.ruoyi.knows.config.KnowsQueueConfig;
 import com.ruoyi.knows.domain.KnowsTask;
 import com.ruoyi.knows.mapper.KnowsTaskAttemptMapper;
 import com.ruoyi.knows.mapper.KnowsTaskMapper;
+import com.ruoyi.knows.observability.KnowsMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -42,6 +44,7 @@ public class TaskStreamConsumer {
     private final TaskBackoffPolicy backoffPolicy;
     private final TaskLeaseHeartbeat heartbeat;
     private final TransactionTemplate transactionTemplate;
+    private KnowsMetrics metrics = KnowsMetrics.NOOP;
     public TaskStreamConsumer(@Qualifier("knowsCoreStringRedisTemplate") StringRedisTemplate coreTemplate,
                               KnowsQueueConfig config, TaskEnvelopeCodec codec,
                               KnowsTaskMapper taskMapper, KnowsTaskAttemptMapper attemptMapper,
@@ -56,6 +59,11 @@ public class TaskStreamConsumer {
         this.backoffPolicy = backoffPolicy;
         this.heartbeat = heartbeat;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    @Autowired(required = false)
+    public void setMetrics(KnowsMetrics metrics) {
+        this.metrics = metrics == null ? KnowsMetrics.NOOP : metrics;
     }
 
     public void pollLoop(TaskStream stream) {
@@ -185,6 +193,7 @@ public class TaskStreamConsumer {
                     return;
                 }
                 if (finishSuccess(task, attemptNo)) {
+                    metrics.recordQueueTask(stream.name(), task.getTaskType(), "succeeded");
                     acknowledge(stream.streamKey(), recordId);
                 } else {
                     log.warn("任务成功状态写入未命中租约 CAS: taskId={}, attemptNo={}", task.getTaskId(), attemptNo);
@@ -232,6 +241,7 @@ public class TaskStreamConsumer {
                 return updated == 1;
             });
             if (Boolean.TRUE.equals(saved)) {
+                metrics.recordQueueTask(stream.name(), task.getTaskType(), "retried");
                 log.warn("任务执行失败转 RETRY_WAIT: taskId={}, attemptNo={}/{}, err={}",
                         task.getTaskId(), attemptNo, maxAttempts, error);
                 acknowledge(stream.streamKey(), recordId);
@@ -254,6 +264,7 @@ public class TaskStreamConsumer {
         }
         log.error("任务进入 DLQ: taskId={}, taskType={}, attemptNo={}/{}, permanent={}, err={}",
                 task.getTaskId(), task.getTaskType(), attemptNo, maxAttempts, permanent, error);
+        metrics.recordQueueTask(stream.name(), task.getTaskType(), "dlq");
         TaskEnvelope dlqEnvelope = new TaskEnvelope(task.getTaskId(), task.getTaskKey(),
                 task.getTaskType(), traceId, attemptNo);
         TaskQueueSupport.sendDlqBestEffort(coreTemplate, stream, codec.toStreamFields(dlqEnvelope), ex);

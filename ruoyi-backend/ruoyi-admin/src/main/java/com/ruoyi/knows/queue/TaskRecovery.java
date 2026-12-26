@@ -6,8 +6,10 @@ import com.ruoyi.knows.domain.KnowsTaskOutbox;
 import com.ruoyi.knows.mapper.KnowsTaskAttemptMapper;
 import com.ruoyi.knows.mapper.KnowsTaskMapper;
 import com.ruoyi.knows.mapper.KnowsTaskOutboxMapper;
+import com.ruoyi.knows.observability.KnowsMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.Range;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -44,6 +46,7 @@ public class TaskRecovery {
     private final StringRedisTemplate coreTemplate;
     private final KnowsQueueConfig config;
     private final TransactionTemplate transactionTemplate;
+    private KnowsMetrics metrics = KnowsMetrics.NOOP;
 
     public TaskRecovery(KnowsTaskMapper taskMapper, KnowsTaskOutboxMapper outboxMapper,
                         KnowsTaskAttemptMapper attemptMapper, TaskEnvelopeCodec codec,
@@ -59,6 +62,11 @@ public class TaskRecovery {
         this.coreTemplate = coreTemplate;
         this.config = config;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    @Autowired(required = false)
+    public void setMetrics(KnowsMetrics metrics) {
+        this.metrics = metrics == null ? KnowsMetrics.NOOP : metrics;
     }
 
     public int recoverOnce() {
@@ -119,6 +127,7 @@ public class TaskRecovery {
                     attemptMapper.markFinished(task.getTaskId(), attemptNo, "FAILED", error, now);
                     recovered++;
                     terminals.add(toTerminalTask(task, attemptNo, error));
+                    metrics.recordQueueTask(task.getStreamKey(), task.getTaskType(), "dlq");
                     log.error("任务租约过期且尝试耗尽转 DLQ: taskId={}, attemptCount={}/{}",
                             task.getTaskId(), attemptCount, maxAttempts);
                 } else {
@@ -128,6 +137,7 @@ public class TaskRecovery {
                     attemptMapper.markFinished(task.getTaskId(), attemptNo, "FAILED", error, now);
                     insertRetryOutbox(task, now);
                     recovered++;
+                    metrics.recordQueueTask(task.getStreamKey(), task.getTaskType(), "recovered");
                     log.warn("任务租约过期恢复重投: taskId={}, attemptCount={}/{}",
                             task.getTaskId(), attemptCount, maxAttempts);
                 }

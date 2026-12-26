@@ -46,6 +46,10 @@ public class AiResilienceRegistry {
         return circuitBreakerRegistry.circuitBreaker(key(provider, capability));
     }
 
+    public java.util.Collection<CircuitBreaker> allCircuitBreakers() {
+        return circuitBreakerRegistry.getAllCircuitBreakers();
+    }
+
     public Bulkhead bulkhead(String provider, String capability) {
         String key = key(provider, capability);
         int maxConcurrent = resolveConcurrency(capability);

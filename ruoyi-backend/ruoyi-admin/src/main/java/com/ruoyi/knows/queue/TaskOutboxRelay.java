@@ -4,9 +4,11 @@ import com.ruoyi.knows.common.logging.TraceIds;
 import com.ruoyi.knows.config.KnowsQueueConfig;
 import com.ruoyi.knows.domain.KnowsTaskOutbox;
 import com.ruoyi.knows.mapper.KnowsTaskOutboxMapper;
+import com.ruoyi.knows.observability.KnowsMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -32,6 +34,7 @@ public class TaskOutboxRelay {
     private final KnowsQueueConfig config;
     private final TaskBackoffPolicy backoffPolicy;
     private final TransactionTemplate transactionTemplate;
+    private KnowsMetrics metrics = KnowsMetrics.NOOP;
 
     public TaskOutboxRelay(KnowsTaskOutboxMapper outboxMapper,
                            @Qualifier("knowsCoreStringRedisTemplate") StringRedisTemplate coreTemplate,
@@ -45,6 +48,11 @@ public class TaskOutboxRelay {
         this.config = config;
         this.backoffPolicy = backoffPolicy;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    @Autowired(required = false)
+    public void setMetrics(KnowsMetrics metrics) {
+        this.metrics = metrics == null ? KnowsMetrics.NOOP : metrics;
     }
 
     public int relayOnce() {
@@ -72,6 +80,7 @@ public class TaskOutboxRelay {
                 MDC.put(TraceIds.MDC_KEY, TaskQueueSupport.resolveTraceId(envelope, null));
                 coreTemplate.opsForStream().add(outbox.getStreamKey(), codec.toStreamFields(envelope));
                 outboxMapper.markPublished(outbox.getOutboxId(), new Date());
+                metrics.recordQueueTask(outbox.getStreamKey(), "outbox", "published");
                 published++;
             } catch (Exception e) {
                 String error = summarize(e);
@@ -79,6 +88,7 @@ public class TaskOutboxRelay {
                 int maxRetries = Math.max(1, config.getRelay().getMaxRetries());
                 if (nextRetry >= maxRetries) {
                     outboxMapper.markFailed(outbox.getOutboxId(), nextRetry, error);
+                    metrics.recordQueueTask(outbox.getStreamKey(), "outbox", "failed");
                     log.error("Outbox 投递失败达到上限，标记 FAILED: outboxId={}, taskId={}, stream={}, retryCount={}, err={}",
                             outbox.getOutboxId(), outbox.getTaskId(), outbox.getStreamKey(), nextRetry, error);
                 } else {

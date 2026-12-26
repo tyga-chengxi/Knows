@@ -2,6 +2,8 @@ package com.ruoyi.knows.turn;
 
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.knows.config.KnowsTurnConfig;
+import com.ruoyi.knows.observability.KnowsMetrics;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,9 +19,15 @@ public class TurnSseSubscriptionLimiter {
     private final KnowsTurnConfig config;
     private final AtomicInteger instanceCount = new AtomicInteger(0);
     private final ConcurrentHashMap<Long, AtomicInteger> userCounts = new ConcurrentHashMap<>();
+    private KnowsMetrics metrics = KnowsMetrics.NOOP;
 
     public TurnSseSubscriptionLimiter(KnowsTurnConfig config) {
         this.config = config;
+    }
+
+    @Autowired(required = false)
+    public void setMetrics(KnowsMetrics metrics) {
+        this.metrics = metrics == null ? KnowsMetrics.NOOP : metrics;
     }
 
     public Lease acquire(Long userId) {
@@ -29,6 +37,7 @@ public class TurnSseSubscriptionLimiter {
         int currentInstance = instanceCount.incrementAndGet();
         if (currentInstance > maxInstance) {
             instanceCount.decrementAndGet();
+            metrics.recordSseEvent("limit_rejected");
             throw new ServiceException("当前在线流式连接过多，请稍后重试", 429);
         }
         AtomicInteger userCounter = null;
@@ -38,6 +47,7 @@ public class TurnSseSubscriptionLimiter {
             if (currentUser > maxUser) {
                 userCounter.decrementAndGet();
                 instanceCount.decrementAndGet();
+                metrics.recordSseEvent("limit_rejected");
                 throw new ServiceException("您同时打开的流式连接数已达上限，请关闭多余标签后重试", 429);
             }
         }

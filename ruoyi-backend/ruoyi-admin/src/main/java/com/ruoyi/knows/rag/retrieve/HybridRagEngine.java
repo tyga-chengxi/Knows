@@ -5,6 +5,7 @@ import com.ruoyi.knows.ai.gateway.AiRerankRequest;
 import com.ruoyi.knows.ai.gateway.AiRerankResult;
 import com.ruoyi.knows.rag.RagRetrievalResult;
 import com.ruoyi.knows.rag.VectorSearchHit;
+import com.ruoyi.knows.observability.KnowsMetrics;
 import com.ruoyi.knows.service.rag.DashScopeReranker;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -53,6 +54,7 @@ public class HybridRagEngine {
     private final int defaultCandidateLimit;
     private final boolean defaultRerankEnabled;
     private final long rerankTimeoutMs;
+    private KnowsMetrics metrics = KnowsMetrics.NOOP;
 
     @Autowired
     public HybridRagEngine(QdrantDenseRetriever denseRetriever, FulltextKeywordRetriever fulltextRetriever,
@@ -93,6 +95,11 @@ public class HybridRagEngine {
         this.defaultCandidateLimit = defaultCandidateLimit;
         this.defaultRerankEnabled = defaultRerankEnabled;
         this.rerankTimeoutMs = rerankTimeoutMs > 0 ? rerankTimeoutMs : DEFAULT_RERANK_TIMEOUT_MS;
+    }
+
+    @Autowired(required = false)
+    public void setMetrics(KnowsMetrics metrics) {
+        this.metrics = metrics == null ? KnowsMetrics.NOOP : metrics;
     }
 
     @PostConstruct
@@ -163,14 +170,17 @@ public class HybridRagEngine {
         if (denseResult.degraded()) {
             degraded = true;
             degradeReason = denseResult.degradeReason();
+            metrics.recordRagDegraded("dense", degradeReason);
         }
 
         // 2. RRF(k=60) 融合
         int coarseLimit = Math.min(options.candidateLimit(), Math.max(DEFAULT_RERANK_WINDOW, options.topK() * 2));
         List<VectorSearchHit> fused = rrfRanker.fuse(denseResult.hits(), keywordHits, coarseLimit);
         if (fused.isEmpty()) {
+            long elapsed = System.currentTimeMillis() - start;
+            metrics.recordRagRetrieve(degraded, elapsed);
             return new RagRetrievalResult(List.of(), List.of(), "",
-                    System.currentTimeMillis() - start, 0L, false, degraded, degradeReason, 0);
+                    elapsed, 0L, false, degraded, degradeReason, 0);
         }
 
         List<Long> fusedIds = new ArrayList<>(fused.size());
@@ -183,8 +193,12 @@ public class HybridRagEngine {
         // 3. 回 MySQL 二次权限复核（送重排与拼 Prompt 前完成，防止越权文本外泄）
         KnowledgeVisibilityFilter.VisibilityFilterResult verified =
                 visibilityFilter.filterAndHydrate(fusedIds, userId, careerId);
+        if (verified.filteredCount() > 0) {
+            metrics.recordRagVisibilityFiltered("post_db_recheck", verified.filteredCount());
+        }
         long retrieveMs = System.currentTimeMillis() - start;
         if (verified.allowed().isEmpty()) {
+            metrics.recordRagRetrieve(degraded, retrieveMs);
             return new RagRetrievalResult(List.of(), List.of(), "",
                     retrieveMs, 0L, false, degraded, degradeReason, verified.filteredCount());
         }
@@ -202,6 +216,7 @@ public class HybridRagEngine {
             if (outcome.degraded()) {
                 degraded = true;
                 degradeReason = degradeReason.isEmpty() ? outcome.reason() : degradeReason + "," + outcome.reason();
+                metrics.recordRagDegraded("rerank", outcome.reason());
             } else if (outcome.reordered() != null && !outcome.reordered().isEmpty()) {
                 reranked = true;
                 selected = outcome.reordered();
@@ -210,6 +225,7 @@ public class HybridRagEngine {
 
         // 5. 封装 2400/800 字上下文、<<<RAG_CONTEXT>>> 边界与 RagCitation
         RagContextFormatter.FormattedRagContext formatted = contextFormatter.format(selected, scoreByChunkId);
+        metrics.recordRagRetrieve(degraded, System.currentTimeMillis() - start);
         return new RagRetrievalResult(formatted.items(), formatted.citations(), formatted.formattedContext(),
                 retrieveMs, rerankMs, reranked, degraded, degradeReason, verified.filteredCount());
     }

@@ -13,6 +13,10 @@ public final class TraceIds {
 
     /** MDC 中保存追踪号的 key（logback 模式以 traceId=%X{traceId:-} 输出） */
     public static final String MDC_KEY = "traceId";
+    public static final String MDC_USER_ID = "userId";
+    public static final String MDC_SESSION_ID = "sessionId";
+    public static final String MDC_TASK_ID = "taskId";
+    public static final String MDC_TURN_ID = "turnId";
     /** HTTP 请求/响应头名称 */
     public static final String HEADER = "X-Trace-Id";
 

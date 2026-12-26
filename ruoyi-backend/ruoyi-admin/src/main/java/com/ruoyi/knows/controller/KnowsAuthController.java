@@ -13,6 +13,9 @@ import com.ruoyi.knows.config.KnowsAuthConfig;
 import com.ruoyi.knows.contract.KnowsBizException;
 import com.ruoyi.knows.contract.KnowsErrorCode;
 import com.ruoyi.knows.domain.KnowsAuthSession;
+import com.ruoyi.knows.ratelimit.KnowsRateLimit;
+import com.ruoyi.knows.ratelimit.RateLimitDimension;
+import com.ruoyi.knows.ratelimit.RateLimitFailureMode;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -58,23 +61,22 @@ public class KnowsAuthController extends BaseController {
     }
 
     /** 发送 6 位短信验证码（IP + 手机号双桶限流） */
+    @KnowsRateLimit(rule = "auth", dimension = RateLimitDimension.ACCOUNT_OR_IP, windowSeconds = 60, maxRequests = 15, failureMode = RateLimitFailureMode.FAIL_CLOSED, keyParam = "phone")
     @PreAuthorize("permitAll()")
     @PostMapping("/sms/send")
     public AjaxResult sendSms(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         String phone = str(body, "phone");
         String scene = str(body, "scene");
-        SmsCodeService.SendResult result = smsCodeService.sendCode(phone, scene, IpUtils.getIpAddr(request));
-        return success(result);
+        return success(smsCodeService.sendCode(phone, scene, IpUtils.getIpAddr(request)));
     }
 
     /** 手机号 + 短信验证码登录（首次自动建号） */
+    @KnowsRateLimit(rule = "auth", dimension = RateLimitDimension.ACCOUNT_OR_IP, windowSeconds = 60, maxRequests = 15, failureMode = RateLimitFailureMode.FAIL_CLOSED, keyParam = "phone")
     @PreAuthorize("permitAll()")
     @PostMapping("/login/phone")
-    public AjaxResult loginByPhone(
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(value = "X-Client-Type", required = false) String headerClientType,
-            HttpServletRequest request,
-            HttpServletResponse response) {
+    public AjaxResult loginByPhone(@RequestBody Map<String, Object> body,
+                                   @RequestHeader(value = "X-Client-Type", required = false) String headerClientType,
+                                   HttpServletRequest request, HttpServletResponse response) {
         String clientType = resolveClientType(headerClientType, str(body, "clientType"));
         KnowsAuthSessionService.IssuedSession issued = accountAuthService.loginByPhoneCode(
                 str(body, "phone"), str(body, "code"), clientType,
@@ -83,18 +85,15 @@ public class KnowsAuthController extends BaseController {
     }
 
     /** 手机号/用户名 + 密码登录 */
+    @KnowsRateLimit(rule = "auth", dimension = RateLimitDimension.ACCOUNT_OR_IP, windowSeconds = 60, maxRequests = 15, failureMode = RateLimitFailureMode.FAIL_CLOSED, keyParam = "phone")
     @PreAuthorize("permitAll()")
     @PostMapping("/login/password")
-    public AjaxResult loginByPassword(
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(value = "X-Client-Type", required = false) String headerClientType,
-            HttpServletRequest request,
-            HttpServletResponse response) {
+    public AjaxResult loginByPassword(@RequestBody Map<String, Object> body,
+                                      @RequestHeader(value = "X-Client-Type", required = false) String headerClientType,
+                                      HttpServletRequest request, HttpServletResponse response) {
         String clientType = resolveClientType(headerClientType, str(body, "clientType"));
         String identifier = str(body, "phone");
-        if (identifier == null || identifier.isBlank()) {
-            identifier = str(body, "username");
-        }
+        if (identifier == null || identifier.isBlank()) identifier = str(body, "username");
         KnowsAuthSessionService.IssuedSession issued = accountAuthService.loginByPassword(
                 identifier, str(body, "password"), clientType,
                 str(body, "deviceId"), IpUtils.getIpAddr(request), request.getHeader("User-Agent"));
@@ -102,30 +101,27 @@ public class KnowsAuthController extends BaseController {
     }
 
     /** 微信小程序 code 登录（服务端换取 openid/unionid 与手机号） */
+    @KnowsRateLimit(rule = "auth", dimension = RateLimitDimension.IP, windowSeconds = 60, maxRequests = 20, failureMode = RateLimitFailureMode.FAIL_CLOSED)
     @PreAuthorize("permitAll()")
     @PostMapping("/wx/login")
     public AjaxResult loginByWeChat(@RequestBody Map<String, Object> body,
-                                    HttpServletRequest request,
-                                    HttpServletResponse response) {
+                                    HttpServletRequest request, HttpServletResponse response) {
         KnowsAccountAuthService.WeChatLoginResult res = accountAuthService.loginByWeChatCode(
                 str(body, "code"), str(body, "phoneCode"), str(body, "deviceId"),
                 IpUtils.getIpAddr(request), request.getHeader("User-Agent"));
-        if (res.bindRequired()) {
-            return success(Map.of("bindRequired", true, "pendingOpenId", res.pendingOpenId()));
-        }
+        if (res.bindRequired()) return success(Map.of("bindRequired", true, "pendingOpenId", res.pendingOpenId()));
         Map<String, Object> payload = formatIssuedResponse(res.session(), response);
         payload.put("bindRequired", false);
         return success(payload);
     }
 
     /** 刷新 Access Token 并轮换 Refresh Token（Web/管理端读 HttpOnly Cookie + CSRF，小程序读请求体） */
+    @KnowsRateLimit(rule = "auth", dimension = RateLimitDimension.IP, windowSeconds = 60, maxRequests = 30, failureMode = RateLimitFailureMode.FAIL_CLOSED)
     @PreAuthorize("permitAll()")
     @PostMapping("/refresh")
-    public AjaxResult refresh(
-            @RequestBody(required = false) Map<String, Object> body,
-            @RequestHeader(value = "X-Client-Type", required = false) String headerClientType,
-            HttpServletRequest request,
-            HttpServletResponse response) {
+    public AjaxResult refresh(@RequestBody(required = false) Map<String, Object> body,
+                              @RequestHeader(value = "X-Client-Type", required = false) String headerClientType,
+                              HttpServletRequest request, HttpServletResponse response) {
         String clientType = resolveClientType(headerClientType, str(body, "clientType"));
         String rawRefresh;
         if (KnowsAuthSession.CLIENT_MINI_PROGRAM.equals(clientType)) {
@@ -164,14 +160,15 @@ public class KnowsAuthController extends BaseController {
     }
 
     /** 踢下线本人单个设备会话 */
+    @KnowsRateLimit(rule = "admin-write", dimension = RateLimitDimension.USER, windowSeconds = 60, maxRequests = 30)
     @PreAuthorize("isAuthenticated()")
     @DeleteMapping("/sessions/{sessionId}")
     public AjaxResult revokeSession(@PathVariable String sessionId) {
-        boolean revoked = sessionService.revokeSession(SecurityUtils.getUserId(), sessionId, "kick");
-        return success(Map.of("sessionId", sessionId, "revoked", revoked));
+        return success(Map.of("sessionId", sessionId, "revoked", sessionService.revokeSession(SecurityUtils.getUserId(), sessionId, "kick")));
     }
 
     /** 全部设备下线（递增 tokenVersion + 广播断流所有活跃 SSE） */
+    @KnowsRateLimit(rule = "admin-write", dimension = RateLimitDimension.USER, windowSeconds = 60, maxRequests = 10)
     @PreAuthorize("isAuthenticated()")
     @PostMapping("/sessions/revoke-all")
     public AjaxResult revokeAll(HttpServletRequest request, HttpServletResponse response) {

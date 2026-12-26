@@ -11,6 +11,8 @@ import com.ruoyi.common.utils.file.FileUtils;
 import com.ruoyi.knows.domain.KnowsResume;
 import com.ruoyi.knows.domain.KnowsResumeAnalysis;
 import com.ruoyi.knows.domain.vo.KnowsResumeVo;
+import com.ruoyi.knows.ratelimit.KnowsRateLimit;
+import com.ruoyi.knows.ratelimit.RateLimitDimension;
 import com.ruoyi.knows.service.IKnowsResumeService;
 import com.ruoyi.knows.storage.ResumeDownload;
 import jakarta.servlet.http.HttpServletResponse;
@@ -75,6 +77,7 @@ public class KnowsResumeController extends BaseController {
     }
 
     /** ③ 上传简历并触发分析（返回 resumeId + 首次分析ID，前端据此轮询） */
+    @KnowsRateLimit(rule = "upload", dimension = RateLimitDimension.IP_AND_USER, windowSeconds = 60, maxRequests = 10)
     @Log(title = "简历分析", businessType = BusinessType.IMPORT, excludeParamNames = {"targetJd"})
     @PreAuthorize("@ss.hasPermi('knows:resume:add')")
     @PostMapping("/upload")
@@ -90,6 +93,7 @@ public class KnowsResumeController extends BaseController {
     }
 
     /** ④ 换方向/JD 重新分析（新建分析任务，保留历史报告） */
+    @KnowsRateLimit(rule = "upload", dimension = RateLimitDimension.IP_AND_USER, windowSeconds = 60, maxRequests = 10)
     @Log(title = "简历分析", businessType = BusinessType.UPDATE, excludeParamNames = {"targetJd"})
     @PreAuthorize("@ss.hasPermi('knows:resume:analyze')")
     @PostMapping("/analyze/{resumeId}")

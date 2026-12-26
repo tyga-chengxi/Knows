@@ -11,6 +11,8 @@ import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.knows.domain.KnowsKnowledge;
 import com.ruoyi.knows.domain.KnowsKnowledgeDocument;
 import com.ruoyi.knows.rag.ingest.KnowledgeIngestCoordinator;
+import com.ruoyi.knows.ratelimit.KnowsRateLimit;
+import com.ruoyi.knows.ratelimit.RateLimitDimension;
 import com.ruoyi.knows.service.IKnowsKnowledgeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -63,6 +65,7 @@ public class KnowsKnowledgeController extends BaseController {
         return toAjax(knowsKnowledgeService.deleteKnowledgeById(id));
     }
 
+    @KnowsRateLimit(rule = "admin-write", dimension = RateLimitDimension.USER, windowSeconds = 60, maxRequests = 30)
     @Log(title = "知识库管理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('knows:knowledge:edit')")
     @PutMapping("/changeStatus")
@@ -70,6 +73,7 @@ public class KnowsKnowledgeController extends BaseController {
         return toAjax(knowsKnowledgeService.updateKnowledgeStatus(knowledge));
     }
 
+    @KnowsRateLimit(rule = "upload", dimension = RateLimitDimension.IP_AND_USER, windowSeconds = 60, maxRequests = 10)
     @Log(title = "知识库管理", businessType = BusinessType.IMPORT)
     @PreAuthorize("@ss.hasPermi('knows:knowledge:add')")
     @PostMapping("/upload")
@@ -90,6 +94,7 @@ public class KnowsKnowledgeController extends BaseController {
     }
 
     /** 存量知识向量重建（开启异步入库时提交版本集合重建任务，否则走同步兼容路径） */
+    @KnowsRateLimit(rule = "admin-write", dimension = RateLimitDimension.GLOBAL, windowSeconds = 60, maxRequests = 5)
     @Log(title = "知识库管理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('knows:knowledge:edit')")
     @PostMapping("/reindexVector")
@@ -126,6 +131,7 @@ public class KnowsKnowledgeController extends BaseController {
     }
 
     /** 手动触发一次 MySQL-Qdrant 向量对账（仅管理员/知识运营） */
+    @KnowsRateLimit(rule = "admin-write", dimension = RateLimitDimension.GLOBAL, windowSeconds = 60, maxRequests = 5)
     @Log(title = "知识库管理", businessType = BusinessType.UPDATE)
     @PreAuthorize("@ss.hasPermi('knows:rag:reconcile')")
     @PostMapping("/reconcile")
