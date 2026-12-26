@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.knows.mapper.KnowsTaskMapper">
+
+    <sql id="taskColumns">
+        task_id, task_key, task_type, stream_key, biz_type, biz_id, user_id, payload, trace_id,
+        status, attempt_count, max_attempts, next_visible_at, lease_owner, lease_expires_at,
+        last_error, dlq_at, del_flag, create_by, create_time, update_by, update_time, remark
+    </sql>
+
+    <insert id="insertIgnore" parameterType="com.ruoyi.knows.domain.KnowsTask"
+            useGeneratedKeys="true" keyProperty="taskId">
+        INSERT IGNORE INTO knows_task (
+            task_key, task_type, stream_key, biz_type, biz_id, user_id, payload, trace_id,
+            status, attempt_count, max_attempts, next_visible_at, lease_owner, lease_expires_at,
+            last_error, dlq_at, del_flag, create_by, create_time, update_by, update_time
+        ) VALUES (
+            #{taskKey}, #{taskType}, #{streamKey}, #{bizType}, #{bizId}, #{userId}, #{payload}, #{traceId},
+            #{status}, #{attemptCount}, #{maxAttempts}, #{nextVisibleAt}, #{leaseOwner}, #{leaseExpiresAt},
+            #{lastError}, #{dlqAt}, '0', '', NOW(3), '', NOW(3)
+        )
+    </insert>
+
+    <select id="selectByKey" resultType="com.ruoyi.knows.domain.KnowsTask">
+        SELECT <include refid="taskColumns"/>
+        FROM knows_task
+        WHERE task_key = #{taskKey} AND del_flag = '0'
+        LIMIT 1
+    </select>
+
+    <update id="claimLease">
+        UPDATE knows_task
+        SET status = 'RUNNING',
+            lease_owner = #{workerId},
+            lease_expires_at = #{leaseUntil},
+            attempt_count = attempt_count + 1,
+            next_visible_at = NULL,
+            update_time = #{now}
+        WHERE task_id = #{taskId}
+          AND del_flag = '0'
+          AND (status = 'QUEUED'
+               OR (status = 'RUNNING' AND (lease_expires_at IS NULL OR lease_expires_at &lt; #{now})))
+    </update>
+
+    <update id="extendLease">
+        UPDATE knows_task
+        SET lease_expires_at = #{leaseUntil},
+            update_time = NOW(3)
+        WHERE task_id = #{taskId}
+          AND lease_owner = #{workerId}
+          AND status = 'RUNNING'
+          AND del_flag = '0'
+    </update>
+
+    <update id="transitionRunning">
+        UPDATE knows_task
+        SET status = #{targetStatus},
+            next_visible_at = #{nextVisibleAt},
+            dlq_at = #{dlqAt},
+            lease_owner = NULL,
+            lease_expires_at = NULL,
+            last_error = #{lastError},
+            update_time = #{now}
+        WHERE task_id = #{taskId}
+          AND lease_owner = #{workerId}
+          AND status = 'RUNNING'
+          AND del_flag = '0'
+    </update>
+
+    <select id="selectDueRetry" resultType="com.ruoyi.knows.domain.KnowsTask">
+        SELECT <include refid="taskColumns"/>
+        FROM knows_task
+        WHERE status = 'RETRY_WAIT'
+          AND next_visible_at IS NOT NULL
+          AND next_visible_at &lt;= #{now}
+          AND del_flag = '0'
+        ORDER BY next_visible_at, task_id
+        LIMIT #{limit}
+        FOR UPDATE SKIP LOCKED
+    </select>
+
+    <select id="selectExpiredLeases" resultType="com.ruoyi.knows.domain.KnowsTask">
+        SELECT <include refid="taskColumns"/>
+        FROM knows_task
+        WHERE status = 'RUNNING'
+          AND (lease_expires_at IS NULL OR lease_expires_at &lt; #{now})
+          AND del_flag = '0'
+        ORDER BY lease_expires_at, task_id
+        LIMIT #{limit}
+        FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="resetToQueued">
+        UPDATE knows_task
+        SET status = 'QUEUED',
+            lease_owner = NULL,
+            lease_expires_at = NULL,
+            next_visible_at = NULL,
+            update_time = NOW(3)
+        WHERE task_id = #{taskId}
+          AND status IN ('RETRY_WAIT', 'RUNNING')
+          AND del_flag = '0'
+    </update>
+
+    <update id="cancelByKey">
+        UPDATE knows_task
+        SET status = 'CANCELLED',
+            lease_owner = NULL,
+            lease_expires_at = NULL,
+            update_time = NOW(3)
+        WHERE task_key = #{taskKey}
+          AND status IN ('QUEUED', 'RETRY_WAIT')
+          AND del_flag = '0'
+    </update>
+
+    <update id="markFailedFromRunning">
+        UPDATE knows_task
+        SET status = 'FAILED',
+            next_visible_at = NULL,
+            lease_owner = NULL,
+            lease_expires_at = NULL,
+            dlq_at = #{now},
+            last_error = #{lastError},
+            update_time = #{now}
+        WHERE task_id = #{taskId}
+          AND status = 'RUNNING'
+          AND del_flag = '0'
+    </update>
+</mapper>

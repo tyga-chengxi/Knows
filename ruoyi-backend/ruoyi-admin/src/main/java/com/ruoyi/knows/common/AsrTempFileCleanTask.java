@@ -1,5 +1,7 @@
 package com.ruoyi.knows.common;
 
+import com.ruoyi.knows.config.KnowsLockNames;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -29,6 +31,7 @@ public class AsrTempFileCleanTask {
 
     /** 每天凌晨 2 点执行（避开业务高峰） */
     @Scheduled(cron = "0 0 2 * * ?")
+    @SchedulerLock(name = KnowsLockNames.ASR_TEMP_CLEAN, lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void cleanExpiredFiles() {
         File dir = new File(System.getProperty("java.io.tmpdir"), ASR_TMP_DIR);
         if (!dir.exists() || !dir.isDirectory()) {

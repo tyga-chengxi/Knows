@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.knows.mapper.KnowsTaskOutboxMapper">
+
+    <sql id="outboxColumns">
+        outbox_id, task_id, task_key, stream_key, event_type, payload, status, retry_count,
+        available_at, published_at, last_error, del_flag, create_by, create_time,
+        update_by, update_time, remark
+    </sql>
+
+    <select id="selectPendingForUpdate" resultType="com.ruoyi.knows.domain.KnowsTaskOutbox">
+        SELECT <include refid="outboxColumns"/>
+        FROM knows_task_outbox
+        WHERE status = 'NEW'
+          AND available_at &lt;= #{now}
+          AND del_flag = '0'
+        ORDER BY outbox_id
+        LIMIT #{limit}
+        FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="markPublished">
+        UPDATE knows_task_outbox
+        SET status = 'PUBLISHED',
+            published_at = #{now},
+            last_error = NULL,
+            update_time = #{now}
+        WHERE outbox_id = #{outboxId}
+          AND status = 'NEW'
+          AND del_flag = '0'
+    </update>
+
+    <update id="markRetry">
+        UPDATE knows_task_outbox
+        SET retry_count = #{retryCount},
+            available_at = #{availableAt},
+            last_error = #{error},
+            update_time = NOW(3)
+        WHERE outbox_id = #{outboxId}
+          AND status = 'NEW'
+          AND del_flag = '0'
+    </update>
+
+    <update id="markFailed">
+        UPDATE knows_task_outbox
+        SET status = 'FAILED',
+            retry_count = #{retryCount},
+            last_error = #{error},
+            update_time = NOW(3)
+        WHERE outbox_id = #{outboxId}
+          AND status = 'NEW'
+          AND del_flag = '0'
+    </update>
+</mapper>

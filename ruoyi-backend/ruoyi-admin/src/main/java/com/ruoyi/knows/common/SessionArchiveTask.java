@@ -3,11 +3,13 @@ package com.ruoyi.knows.common;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.knows.config.KnowsLockNames;
 import com.ruoyi.knows.domain.KnowsChatRecord;
 import com.ruoyi.knows.domain.KnowsInterviewSession;
 import com.ruoyi.knows.mapper.KnowsChatRecordMapper;
 import com.ruoyi.knows.mapper.KnowsInterviewSessionMapper;
 import com.ruoyi.system.service.ISysConfigService;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -56,6 +58,7 @@ public class SessionArchiveTask {
 
     /** 每日凌晨3点执行（避开业务高峰） */
     @Scheduled(cron = "0 0 3 * * ?")
+    @SchedulerLock(name = KnowsLockNames.SESSION_ARCHIVE, lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void archiveIdleSessions() {
         int archiveDays = resolveArchiveDays();
         Date cutoffDate = new Date(System.currentTimeMillis() - archiveDays * 24L * 60 * 60 * 1000);
