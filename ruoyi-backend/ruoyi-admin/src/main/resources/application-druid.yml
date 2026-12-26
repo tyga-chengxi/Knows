@@ -6,8 +6,9 @@ spring:
         druid:
             # 主库数据源
             master:
-                # 库地址：服务器 export DB_HOST=106.14.176.93（线上 MariaDB 10.5）；不设则回落本机 MySQL，本地开发不受影响
-                url: jdbc:mysql://${DB_HOST:127.0.0.1}:3306/knows?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+                # 库地址：默认回落本机 MySQL，本地开发不受影响；Compose/预发通过 DB_URL 覆盖整串
+                # （DB_HOST 兜底保留兼容旧部署：export DB_HOST=...）
+                url: ${DB_URL:jdbc:mysql://${DB_HOST:127.0.0.1}:3306/knows?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8}
                 # 数据库凭证只从环境变量注入，**无默认值兜底**（铁律：禁止硬编码密钥）。
                 # 未注入时 Spring 不会解析占位符，而是把字面量 "${DB_USERNAME}" 当用户名发给驱动，
                 # 报 1045 Access denied for user '${DB_USERNAME}'@'localhost' —— 该报错是环境变量没读到，不是口令错。

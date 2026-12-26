@@ -1,5 +1,6 @@
 # 本地敏感配置（禁止入库；真实凭证只放环境变量或本机忽略文件）
 .claude/settings.local.json
+.env
 .env.local
 .env.*.local
 *.local.yml
