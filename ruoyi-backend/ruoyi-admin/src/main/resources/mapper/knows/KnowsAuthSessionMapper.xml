@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.knows.mapper.KnowsAuthSessionMapper">
+
+    <sql id="sessionCols">
+        session_id, user_id, client_type, device_id, refresh_family_id,
+        refresh_hash, prev_refresh_hash, token_version, issued_at, expires_at,
+        absolute_expires_at, revoked_at, revoke_reason, last_seen_at, ip, ua,
+        del_flag, create_by, create_time, update_by, update_time
+    </sql>
+
+    <select id="selectByRefreshHash" resultType="com.ruoyi.knows.domain.KnowsAuthSession">
+        SELECT <include refid="sessionCols"/>
+        FROM knows_auth_session
+        WHERE refresh_hash = #{refreshHash} AND del_flag = '0'
+        LIMIT 1
+    </select>
+
+    <select id="selectByPrevRefreshHash" resultType="com.ruoyi.knows.domain.KnowsAuthSession">
+        SELECT <include refid="sessionCols"/>
+        FROM knows_auth_session
+        WHERE prev_refresh_hash = #{refreshHash} AND del_flag = '0'
+        LIMIT 1
+    </select>
+
+    <select id="selectActiveByUserId" resultType="com.ruoyi.knows.domain.KnowsAuthSession">
+        SELECT <include refid="sessionCols"/>
+        FROM knows_auth_session
+        WHERE user_id = #{userId}
+          AND del_flag = '0'
+          AND revoked_at IS NULL
+          AND expires_at &gt; #{now}
+          AND absolute_expires_at &gt; #{now}
+        ORDER BY last_seen_at DESC
+    </select>
+
+    <update id="rotateRefreshHash">
+        UPDATE knows_auth_session
+        SET prev_refresh_hash = refresh_hash,
+            refresh_hash = #{newHash},
+            expires_at = #{newExpiresAt},
+            last_seen_at = #{lastSeenAt},
+            update_time = #{lastSeenAt}
+        WHERE session_id = #{sessionId}
+          AND refresh_hash = #{expectedHash}
+          AND revoked_at IS NULL
+          AND del_flag = '0'
+    </update>
+
+    <update id="revokeBySession">
+        UPDATE knows_auth_session
+        SET revoked_at = #{revokedAt},
+            revoke_reason = #{reason},
+            update_time = #{revokedAt}
+        WHERE session_id = #{sessionId}
+          AND user_id = #{userId}
+          AND revoked_at IS NULL
+          AND del_flag = '0'
+    </update>
+
+    <update id="revokeByFamily">
+        UPDATE knows_auth_session
+        SET revoked_at = #{revokedAt},
+            revoke_reason = #{reason},
+            update_time = #{revokedAt}
+        WHERE refresh_family_id = #{refreshFamilyId}
+          AND revoked_at IS NULL
+          AND del_flag = '0'
+    </update>
+
+    <update id="revokeAllByUser">
+        UPDATE knows_auth_session
+        SET revoked_at = #{revokedAt},
+            revoke_reason = #{reason},
+            update_time = #{revokedAt}
+        WHERE user_id = #{userId}
+          AND revoked_at IS NULL
+          AND del_flag = '0'
+    </update>
+
+</mapper>

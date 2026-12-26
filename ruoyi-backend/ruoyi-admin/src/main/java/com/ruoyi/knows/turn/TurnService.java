@@ -4,11 +4,15 @@ import com.alibaba.fastjson2.JSON;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.knows.ai.budget.AiPlatformBudgetGuard;
+import com.ruoyi.knows.auth.KnowsAuthRevocationBus;
 import com.ruoyi.knows.common.OwnerAccess;
 import com.ruoyi.knows.common.QuotaRateLimiter;
 import com.ruoyi.knows.common.QuotaReservation;
 import com.ruoyi.knows.common.logging.TraceIds;
 import com.ruoyi.knows.config.KnowsTurnConfig;
+import com.ruoyi.knows.contract.KnowsErrorCode;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import com.ruoyi.knows.domain.KnowsChatTurn;
 import com.ruoyi.knows.mapper.KnowsChatTurnMapper;
 import com.ruoyi.knows.queue.TaskQueue;
@@ -30,6 +34,7 @@ import java.io.IOException;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -60,14 +65,18 @@ public class TurnService {
     private final KnowsTurnConfig config;
     private final TransactionTemplate transactionTemplate;
     private final ScheduledExecutorService scheduledExecutor;
+    private final KnowsAuthRevocationBus revocationBus;
     private final ConcurrentHashMap<Long, QuotaReservation> localReservations = new ConcurrentHashMap<>();
+    private final Set<ActiveSse> activeSses = ConcurrentHashMap.newKeySet();
+    private AutoCloseable revocationSub;
 
     public TurnService(KnowsChatTurnMapper turnMapper, IKnowsSessionService sessionService,
                        QuotaRateLimiter quotaRateLimiter, AiPlatformBudgetGuard budgetGuard,
                        TaskQueue taskQueue, TurnEventStore eventStore,
                        TurnCancelSignalBus cancelBus, TurnSseSubscriptionLimiter sseLimiter,
                        KnowsTurnConfig config, PlatformTransactionManager transactionManager,
-                       @Qualifier("scheduledExecutorService") ScheduledExecutorService scheduledExecutor) {
+                       @Qualifier("scheduledExecutorService") ScheduledExecutorService scheduledExecutor,
+                       KnowsAuthRevocationBus revocationBus) {
         this.turnMapper = turnMapper;
         this.sessionService = sessionService;
         this.quotaRateLimiter = quotaRateLimiter;
@@ -79,6 +88,37 @@ public class TurnService {
         this.config = config;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.scheduledExecutor = scheduledExecutor;
+        this.revocationBus = revocationBus;
+    }
+
+    @PostConstruct
+    void initRevocationListener() {
+        if (revocationBus != null) {
+            this.revocationSub = revocationBus.subscribe(this::onAuthRevoked);
+        }
+    }
+
+    @PreDestroy
+    void destroyRevocationListener() {
+        if (revocationSub != null) {
+            try {
+                revocationSub.close();
+            } catch (Exception ignored) {
+                // 关闭监听忽略
+            }
+        }
+    }
+
+    private void onAuthRevoked(KnowsAuthRevocationBus.RevocationEvent event) {
+        if (event == null || event.userId() == null) return;
+        for (ActiveSse sub : activeSses) {
+            boolean matchUser = event.userId().equals(sub.userId());
+            boolean matchSid = event.sessionId() == null || event.sessionId().isBlank()
+                    || event.sessionId().equals(sub.authSessionId());
+            if (matchUser && matchSid) {
+                sub.terminateRevoked();
+            }
+        }
     }
 
     /** 提交新回合：幂等去重 → 单活跃冲突 409 → 配额预占 → 同事务落 turn + task + outbox */
@@ -183,14 +223,19 @@ public class TurnService {
         AtomicInteger cursor = new AtomicInteger(Math.max(0, afterSeq));
 
         ScheduledFuture<?>[] futures = new ScheduledFuture<?>[2];
+        String authSid = resolveCurrentAuthSessionId();
+        ActiveSse[] holder = new ActiveSse[1];
         Runnable cleanup = () -> {
             if (closed.compareAndSet(false, true)) {
+                if (holder[0] != null) activeSses.remove(holder[0]);
                 for (ScheduledFuture<?> f : futures) {
                     if (f != null) f.cancel(false);
                 }
                 lease.close();
             }
         };
+        holder[0] = new ActiveSse(turn.getUserId(), authSid, turnId, emitter, cursor, cleanup);
+        activeSses.add(holder[0]);
         emitter.onCompletion(cleanup);
         emitter.onTimeout(() -> {
             cleanup.run();
@@ -350,5 +395,34 @@ public class TurnService {
         return new TurnEventsResponse(turn.getTurnId(), turn.getSessionId(), status,
                 turn.getLastSeq() == null ? 0 : turn.getLastSeq(), completed, nextDelay, events,
                 turn.getAssistantContent(), citations, turn.getRecordId(), turn.getErrorCode(), turn.getErrorMsg());
+    }
+
+    private static String resolveCurrentAuthSessionId() {
+        try {
+            return SecurityUtils.getLoginUser().getToken();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private record ActiveSse(Long userId, String authSessionId, Long turnId,
+                             SseEmitter emitter, AtomicInteger cursor, Runnable cleanup) {
+        void terminateRevoked() {
+            try {
+                TurnEventEnvelope err = TurnEventEnvelope.of(turnId, cursor.get() + 1, TurnEventType.ERROR,
+                        Map.of("code", KnowsErrorCode.AUTH_SESSION_REVOKED.code(),
+                                "message", KnowsErrorCode.AUTH_SESSION_REVOKED.userMessage()));
+                emitter.send(SseEmitter.event().name(TurnEventType.ERROR.eventName()).data(err));
+            } catch (IOException | IllegalStateException ignored) {
+                // 客户端已断开忽略
+            } finally {
+                cleanup.run();
+                try {
+                    emitter.complete();
+                } catch (Exception ignored) {
+                    // 忽略重复关闭
+                }
+            }
+        }
     }
 }

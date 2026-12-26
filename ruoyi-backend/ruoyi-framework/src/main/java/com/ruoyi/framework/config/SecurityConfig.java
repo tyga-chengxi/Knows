@@ -1,6 +1,8 @@
 package com.ruoyi.framework.config;
 
+import jakarta.servlet.Filter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -45,6 +47,13 @@ public class SecurityConfig
      */
     @Autowired
     private JwtAuthenticationTokenFilter authenticationTokenFilter;
+
+    /**
+     * M3 多端会话撤销过滤器（位于 ruoyi-admin，按 Bean 名可选装配，避免跨模块反向依赖）
+     */
+    @Autowired(required = false)
+    @Qualifier("knowsAuthSessionFilter")
+    private Filter knowsAuthSessionFilter;
     
     /**
      * 跨域过滤器
@@ -99,8 +108,10 @@ public class SecurityConfig
             // 注解标记允许匿名访问的url
             .authorizeHttpRequests((requests) -> {
                 permitAllUrl.getUrls().forEach(url -> requests.requestMatchers(url).permitAll());
-                // 对于登录login 注册register 验证码captchaImage 允许匿名访问
-                requests.requestMatchers("/login", "/register", "/captchaImage").permitAll()
+                // 对于登录login 注册register 验证码captchaImage 以及 M3 多端认证入口允许匿名访问
+                requests.requestMatchers("/login", "/register", "/captchaImage",
+                        "/knows/auth/sms/send", "/knows/auth/login/**",
+                        "/knows/auth/wx/login", "/knows/auth/refresh").permitAll()
                     // 静态资源，可匿名访问
                     .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js", "/profile/**").permitAll()
                     // Druid 控制台与 Swagger/OpenAPI 不再匿名放行，统一要求先通过 JWT 鉴权
@@ -109,8 +120,9 @@ public class SecurityConfig
             })
             // 添加Logout filter
             .logout(logout -> logout.logoutUrl("/logout").logoutSuccessHandler(logoutSuccessHandler))
-            // 添加JWT filter
+            // 添加JWT filter（M3 会话过滤器优先解析新版 v2 Token，旧版透传 JwtAuthenticationTokenFilter）
             .addFilterBefore(authenticationTokenFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(knowsAuthSessionFilter != null ? knowsAuthSessionFilter : (req, res, c) -> c.doFilter(req, res), JwtAuthenticationTokenFilter.class)
             // 添加CORS filter
             .addFilterBefore(corsFilter, JwtAuthenticationTokenFilter.class)
             .addFilterBefore(corsFilter, LogoutFilter.class)
