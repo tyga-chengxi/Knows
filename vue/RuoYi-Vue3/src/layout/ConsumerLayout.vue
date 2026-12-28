@@ -1,5 +1,5 @@
 <template>
-  <div class="knows-consumer-shell">
+  <div class="knows-consumer-shell knows-theme-v2">
     <header class="knows-topbar">
       <div class="knows-topbar-inner">
         <router-link class="knows-brand" to="/app/start">
@@ -19,9 +19,9 @@
 
         <div class="knows-topbar-actions">
           <router-link v-if="isAdminUser" to="/index" class="knows-admin-link">管理后台</router-link>
-          <el-dropdown trigger="click" @command="handleUserCommand">
+          <el-dropdown trigger="click" popper-class="knows-layer" @command="handleUserCommand">
             <button type="button" class="knows-user-trigger">
-              <el-avatar :size="28" :src="userStore.avatar">{{ userInitial }}</el-avatar>
+              <el-avatar :size="32" :src="userStore.avatar">{{ userInitial }}</el-avatar>
               <span class="knows-user-name">{{ displayName }}</span>
             </button>
             <template #dropdown>
@@ -37,7 +37,7 @@
       </div>
     </header>
 
-    <main class="knows-main" :class="{ 'has-bottom-nav': showMobileNav }">
+    <main class="knows-main" :class="{ 'has-bottom-nav': showMobileNav, 'is-immersive': isImmersive }">
       <div class="knows-main-inner">
         <router-view />
       </div>
@@ -51,7 +51,7 @@
         class="knows-bottom-item"
         :class="{ 'is-active': isActiveNav(item.path) }"
       >
-        <el-icon :size="20"><component :is="item.icon" /></el-icon>
+        <KnowsIcon :name="item.icon" :size="20" />
         <span>{{ item.label }}</span>
       </router-link>
     </nav>
@@ -59,7 +59,7 @@
 </template>
 
 <script setup name="ConsumerLayout">
-import { VideoPlay, Memo, Document, Briefcase, User } from '@element-plus/icons-vue'
+import KnowsIcon from '@/components/KnowsIcon/index.vue'
 import useUserStore from '@/store/modules/user'
 
 const route = useRoute()
@@ -74,17 +74,18 @@ const desktopNavItems = [
   { path: '/app/report', label: '周报' }
 ]
 const mobileNavItems = [
-  { path: '/app/start', label: '面试', icon: VideoPlay },
-  { path: '/app/review', label: '复盘', icon: Memo },
-  { path: '/app/resume', label: '简历', icon: Document },
-  { path: '/app/application', label: '投递', icon: Briefcase },
-  { path: '/app/security', label: '我的', icon: User }
+  { path: '/app/start', label: '面试', icon: 'nav-interview' },
+  { path: '/app/review', label: '复盘', icon: 'nav-review' },
+  { path: '/app/resume', label: '简历', icon: 'nav-resume' },
+  { path: '/app/application', label: '投递', icon: 'nav-application' },
+  { path: '/app/security', label: '我的', icon: 'nav-me' }
 ]
 
 const displayName = computed(() => userStore.nickName || userStore.name || '求职者')
 const userInitial = computed(() => (displayName.value || 'K').slice(0, 1).toUpperCase())
 const isAdminUser = computed(() => (userStore.roles || []).some((r) => r === 'admin' || r === 'knowledge'))
 const showMobileNav = computed(() => !route.meta?.hideMobileNav)
+const isImmersive = computed(() => Boolean(route.meta?.hideMobileNav || route.path.startsWith('/app/chat')))
 
 function isActiveNav(targetPath) {
   const active = route.meta?.activeNav || route.path
@@ -103,63 +104,79 @@ async function handleUserCommand(command) {
 </script>
 
 <style lang="scss" scoped>
-@use '@/assets/styles/knows-tokens.scss';
-
-.knows-consumer-shell { display: flex; flex-direction: column; }
+.knows-consumer-shell {
+  display: flex; flex-direction: column;
+  min-height: 100vh; min-height: 100dvh;
+  background: var(--knows-surface-page);
+  color: var(--knows-text-primary);
+  font-family: var(--knows-font-family-base);
+  font-size: var(--knows-font-base);
+  line-height: var(--knows-line-height);
+  -webkit-font-smoothing: antialiased;
+}
 
 .knows-topbar {
   position: sticky; top: 0; z-index: 40;
-  height: calc(var(--knows-header-height) + var(--knows-safe-top));
+  height: calc(var(--knows-topbar-h) + var(--knows-safe-top));
   padding-top: var(--knows-safe-top);
   background: var(--knows-surface);
   border-bottom: 1px solid var(--knows-border-subtle);
 }
 
 .knows-topbar-inner {
-  height: var(--knows-header-height);
+  height: var(--knows-topbar-h);
   max-width: var(--knows-content-max-width);
   margin: 0 auto; padding: 0 var(--knows-space-5);
   display: flex; align-items: center; justify-content: space-between; gap: var(--knows-space-4);
 }
 
 .knows-brand {
-  display: inline-flex; align-items: center; gap: var(--knows-space-2);
-  font-weight: 700; font-size: var(--knows-font-lg); color: var(--knows-text-primary);
+  display: inline-flex; align-items: center; gap: var(--knows-space-2); flex: none;
+  font-weight: var(--knows-font-weight-bold); font-size: var(--knows-font-lg);
+  color: var(--knows-text-primary);
 }
 .knows-brand-mark {
   width: 28px; height: 28px; border-radius: var(--knows-radius-sm);
-  background: var(--knows-brand); color: #fff;
-  display: inline-flex; align-items: center; justify-content: center; font-size: var(--knows-font-base);
+  background: var(--knows-color-primary); color: var(--knows-text-inverse);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: var(--knows-font-base); font-weight: var(--knows-font-weight-bold);
 }
 
-.knows-desktop-nav { display: flex; align-items: center; gap: var(--knows-space-2); }
+.knows-desktop-nav { display: flex; align-items: center; gap: var(--knows-space-2); height: 100%; min-width: 0; }
 .knows-nav-link {
-  padding: 6px 14px; border-radius: var(--knows-radius-md);
-  color: var(--knows-text-regular); font-size: var(--knows-font-base);
-  transition: background-color 0.15s ease, color 0.15s ease;
-  &:hover { background: var(--knows-surface-muted); color: var(--knows-brand); }
-  &.is-active { background: var(--knows-brand-soft); color: var(--knows-brand); font-weight: 600; }
+  position: relative; display: inline-flex; align-items: center;
+  min-height: var(--knows-touch-min); padding: 0 var(--knows-space-3);
+  color: var(--knows-text-regular); font-size: var(--knows-font-base); white-space: nowrap;
+  transition: color var(--knows-duration-base) var(--knows-ease-standard);
+  &::after {
+    content: ''; position: absolute; left: var(--knows-space-3); right: var(--knows-space-3); bottom: 0;
+    height: 2px; border-radius: var(--knows-radius-xs); background: transparent;
+  }
+  &:hover { color: var(--knows-color-primary); }
+  &.is-active { color: var(--knows-color-primary); font-weight: var(--knows-font-weight-semibold); }
+  &.is-active::after { background: var(--knows-color-primary); }
 }
 
-.knows-topbar-actions { display: flex; align-items: center; gap: var(--knows-space-3); }
+.knows-topbar-actions { display: flex; align-items: center; gap: var(--knows-space-3); flex: none; }
 .knows-admin-link {
-  font-size: var(--knows-font-sm); color: var(--knows-text-secondary);
-  &:hover { color: var(--knows-brand); }
+  font-size: var(--knows-font-sm); color: var(--knows-text-secondary); white-space: nowrap;
+  &:hover { color: var(--knows-color-primary); }
 }
 .knows-user-trigger {
   display: inline-flex; align-items: center; gap: var(--knows-space-2);
-  padding: 4px 10px 4px 4px; border: 1px solid var(--knows-border-subtle);
-  border-radius: var(--knows-radius-pill); background: var(--knows-surface);
-  color: var(--knows-text-primary); cursor: pointer;
+  min-height: var(--knows-touch-min); padding: 4px var(--knows-space-2) 4px 4px;
+  border: 0; background: transparent; color: var(--knows-text-primary); cursor: pointer;
+  transition: background-color var(--knows-duration-base) var(--knows-ease-standard);
+  &:hover { background: var(--knows-surface-muted); border-radius: var(--knows-radius-sm); }
 }
 .knows-user-name {
   max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--knows-font-sm);
 }
 
-.knows-main { flex: 1; width: 100%; }
+.knows-main { display: flex; flex: 1; flex-direction: column; width: 100%; }
 .knows-main-inner {
-  max-width: var(--knows-content-max-width);
+  flex: 1; width: 100%; max-width: var(--knows-content-max-width);
   margin: 0 auto; padding: var(--knows-space-4) var(--knows-space-5);
 }
 .knows-bottom-nav { display: none; }
@@ -168,19 +185,22 @@ async function handleUserCommand(command) {
   .knows-desktop-nav, .knows-user-name, .knows-admin-link { display: none; }
   .knows-topbar-inner, .knows-main-inner { padding-left: var(--knows-space-3); padding-right: var(--knows-space-3); }
   .knows-main.has-bottom-nav {
-    padding-bottom: calc(var(--knows-bottom-bar-height) + var(--knows-safe-bottom) + var(--knows-space-2));
+    padding-bottom: calc(var(--knows-bottom-bar-h) + var(--knows-safe-bottom) + var(--knows-space-2));
   }
   .knows-bottom-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
     display: grid; grid-template-columns: repeat(5, 1fr);
-    height: calc(var(--knows-bottom-bar-height) + var(--knows-safe-bottom));
+    height: calc(var(--knows-bottom-bar-h) + var(--knows-safe-bottom));
     padding-bottom: var(--knows-safe-bottom);
     background: var(--knows-surface); border-top: 1px solid var(--knows-border-subtle);
   }
   .knows-bottom-item {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    font-size: var(--knows-font-xs); color: var(--knows-text-secondary);
-    &.is-active { color: var(--knows-brand); font-weight: 600; }
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: var(--knows-space-1);
+    min-width: var(--knows-touch-min); min-height: var(--knows-touch-min);
+    font-size: var(--knows-font-xs); color: var(--knows-text-tertiary);
+    transition: color var(--knows-duration-base) var(--knows-ease-standard);
+    &.is-active { color: var(--knows-color-primary); font-weight: var(--knows-font-weight-semibold); }
   }
 }
 </style>
