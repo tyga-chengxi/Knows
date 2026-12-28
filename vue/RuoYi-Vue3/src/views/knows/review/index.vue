@@ -1,16 +1,23 @@
 <template>
-  <div class="app-container review-page">
-    <!-- 状态筛选 + 会话列表 -->
-    <div class="review-card">
-      <el-tabs v-model="status" class="review-tabs" @tab-change="handleQuery">
-        <el-tab-pane label="全部" name="" />
-        <el-tab-pane label="进行中" name="0" />
-        <el-tab-pane label="已结束" name="1" />
-        <el-tab-pane label="已归档" name="2" />
-      </el-tabs>
+  <div class="app-container knows-page knows-theme-v2 review-page">
+    <KnowsPageHeader title="面试复盘" />
 
-      <div class="table-wrap">
-        <el-table :data="list" v-loading="loading">
+    <KnowsCard padding="sm" class="review-card">
+      <div class="filter-bar" role="group" aria-label="会话状态筛选">
+        <KnowsIcon name="filter" :size="16" class="filter-icon" aria-hidden="true" />
+        <KnowsChip
+          v-for="item in statusFilters"
+          :key="item.value"
+          as="button"
+          :tone="status === item.value ? 'primary' : 'neutral'"
+          class="filter-chip knows-touch-target-mobile"
+          :aria-pressed="status === item.value"
+          @click="selectStatus(item.value)"
+        >{{ item.label }}</KnowsChip>
+      </div>
+
+      <div class="knows-ui-table-shell desktop-table">
+        <el-table :data="list" v-loading="loading" :row-style="{ height: '56px' }" class="review-table">
           <el-table-column label="面试官" prop="roleName" min-width="140">
             <template #default="{ row }">{{ row.roleName || '-' }}</template>
           </el-table-column>
@@ -23,135 +30,117 @@
           <el-table-column label="面试类型" width="110" align="center">
             <template #default="{ row }">{{ typeText(row.interviewType) }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="90" align="center">
+          <el-table-column label="状态" width="100" align="center">
             <template #default="{ row }">
-              <span class="status-tag" :class="'status-' + (row.status ?? '')">{{ statusText(row.status) }}</span>
+              <KnowsChip :tone="statusTone(row.status)" size="sm">{{ statusText(row.status) }}</KnowsChip>
             </template>
           </el-table-column>
           <el-table-column label="轮数" prop="totalRounds" width="70" align="center" />
           <el-table-column label="总分" width="90" align="center">
-            <template #default="{ row }">{{ row.scoreTotal ?? '-' }}</template>
+            <template #default="{ row }"><span class="num-cell">{{ row.scoreTotal ?? '-' }}</span></template>
           </el-table-column>
           <el-table-column label="开始时间" prop="startedAt" width="170" align="center" />
           <el-table-column label="操作" width="190" align="center" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" icon="View" @click="openReview(row)">复盘</el-button>
-              <el-button
+              <KnowsButton type="text" size="sm" icon="eye" class="knows-touch-target-mobile" @click="openReview(row)">复盘</KnowsButton>
+              <KnowsButton
                 v-if="row.status === '0'"
                 v-hasPermi="['knows:chat:history']"
-                link type="primary"
-                icon="ChatDotRound"
+                type="text"
+                size="sm"
+                icon="external-link"
+                class="knows-touch-target-mobile"
                 @click="continueChat(row)"
-              >继续面试</el-button>
+              >继续面试</KnowsButton>
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty description="暂无会话记录" />
+            <KnowsEmpty icon="list" description="暂无会话记录" />
           </template>
         </el-table>
-
-        <pagination
-          v-show="total > 0"
-          :total="total"
-          v-model:page="queryParams.pageNum"
-          v-model:limit="queryParams.pageSize"
-          @pagination="getList"
-        />
       </div>
-    </div>
+
+      <div class="mobile-list">
+        <KnowsCard v-for="row in list" :key="row.sessionId" padding="sm" class="mobile-card">
+          <div class="mobile-head">
+            <span class="mobile-title">{{ row.roleName || '-' }}</span>
+            <KnowsChip :tone="statusTone(row.status)" size="sm">{{ statusText(row.status) }}</KnowsChip>
+          </div>
+          <div class="mobile-meta">
+            <span>职业：{{ row.careerName || '-' }}</span>
+            <span>难度：{{ row.difficultyLevel != null ? 'Lv.' + row.difficultyLevel : '-' }}</span>
+            <span>类型：{{ typeText(row.interviewType) }}</span>
+            <span>轮数：{{ row.totalRounds ?? '-' }}</span>
+            <span class="num-cell">总分：{{ row.scoreTotal ?? '-' }}</span>
+            <span>开始时间：{{ row.startedAt || '-' }}</span>
+          </div>
+          <div class="mobile-actions">
+            <KnowsButton type="text" size="sm" icon="eye" class="knows-touch-target-mobile" @click="openReview(row)">复盘</KnowsButton>
+            <KnowsButton
+              v-if="row.status === '0'"
+              v-hasPermi="['knows:chat:history']"
+              type="text"
+              size="sm"
+              icon="external-link"
+              class="knows-touch-target-mobile"
+              @click="continueChat(row)"
+            >继续面试</KnowsButton>
+          </div>
+        </KnowsCard>
+        <KnowsEmpty v-if="!loading && !list.length" icon="list" description="暂无会话记录" />
+      </div>
+
+      <pagination
+        v-show="total > 0"
+        :total="total"
+        v-model:page="queryParams.pageNum"
+        v-model:limit="queryParams.pageSize"
+        @pagination="getList"
+      />
+    </KnowsCard>
 
     <!-- 复盘详情抽屉：会话概览 + 综合评价 + 全量打分问答 -->
-    <el-drawer
-      v-model="drawerVisible"
-      :title="'面试复盘 · ' + (review.roleName || '')"
-      size="54%"
-      destroy-on-close
-    >
-      <div v-loading="reviewLoading" v-if="review.sessionId">
-        <div class="drawer-toolbar">
-          <el-button
-            v-hasPermi="['knows:word:export']"
-            class="btn-brand"
-            icon="Download"
-            :loading="exporting"
-            @click="handleExport"
-          >导出Word</el-button>
-        </div>
-        <el-descriptions :column="2" border size="small">
-          <el-descriptions-item label="面试官">{{ review.roleName || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="职业">{{ review.careerName || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="难度">{{ review.difficultyLevel != null ? 'Lv.' + review.difficultyLevel : '-' }}</el-descriptions-item>
-          <el-descriptions-item label="状态">{{ statusText(review.status) }}</el-descriptions-item>
-          <el-descriptions-item label="面试类型">{{ typeText(review.interviewType) }}</el-descriptions-item>
-          <el-descriptions-item label="总轮数">{{ review.totalRounds ?? '-' }}</el-descriptions-item>
-          <el-descriptions-item label="总分">{{ review.scoreTotal ?? '-' }}</el-descriptions-item>
-          <el-descriptions-item label="开始时间">{{ review.startedAt || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="结束时间">{{ review.endedAt || '-' }}</el-descriptions-item>
-        </el-descriptions>
-
-        <!-- 综合评价：异步总结三态（生成中 / 失败可重试 / 完成或无需） -->
-        <div v-if="review.summarizeStatus === 'RUNNING'" class="eval-box eval-pending">
-          <div class="eval-title">综合评价</div>
-          <div class="eval-loading">
-            <el-icon class="is-loading"><Loading /></el-icon>
-            <span>综合评价生成中…（面试已结束，正在异步分析整场对话）</span>
-          </div>
-        </div>
-        <div v-else-if="review.summarizeStatus === 'FAILED' && !review.evaluation" class="eval-box eval-failed">
-          <div class="eval-title">综合评价</div>
-          <div class="eval-fail-row">
-            <span>综合评价生成失败，不影响查看下方打分问答，可稍后重试。</span>
-            <el-button v-hasPermi="['knows:session:end']" link type="primary" :loading="retrying" @click="handleRetrySummary">重新生成</el-button>
-          </div>
-        </div>
-        <div v-else-if="review.evaluation" class="eval-box">
-          <div class="eval-title">综合评价</div>
-          <div class="eval-content">{{ review.evaluation }}</div>
-        </div>
-
-        <!-- 全量问答时间线 -->
-        <div class="review-timeline">
-          <div
-            v-for="(msg, idx) in review.messages"
-            :key="idx"
-            class="msg-item"
-            :class="msg.sender === 'u' ? 'msg-user' : 'msg-ai'"
-          >
-            <div class="msg-head">
-              <span class="msg-name">{{ msg.sender === 'u' ? '我' : review.roleName || 'AI面试官' }}</span>
-              <span class="msg-round">第{{ msg.roundNum }}轮</span>
-              <span class="msg-time">{{ msg.createdAt }}</span>
-            </div>
-            <div class="msg-content">{{ msg.content }}</div>
-            <div
-              v-if="msg.sender === 'a' && (msg.questionScore != null || msg.suggestion)"
-              class="msg-score"
-            >
-              <span v-if="msg.questionScore != null" class="score">本题评分：{{ msg.questionScore }}</span>
-              <span v-if="msg.suggestion" class="suggestion">建议：{{ msg.suggestion }}</span>
-            </div>
-          </div>
-          <el-empty v-if="!review.messages || !review.messages.length" description="暂无问答记录" />
-        </div>
-      </div>
-    </el-drawer>
+    <ReviewDrawer
+      v-model:visible="drawerVisible"
+      :review="review"
+      :loading="reviewLoading"
+      :exporting="exporting"
+      :retrying="retrying"
+      :status-text="statusText"
+      :type-text="typeText"
+      @export="handleExport"
+      @retry="handleRetrySummary"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import KnowsPageHeader from '@/components/KnowsUI/KnowsPageHeader.vue'
+import KnowsCard from '@/components/KnowsUI/KnowsCard.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import KnowsButton from '@/components/KnowsUI/KnowsButton.vue'
+import KnowsEmpty from '@/components/KnowsUI/KnowsEmpty.vue'
+import KnowsIcon from '@/components/KnowsIcon/index.vue'
+import ReviewDrawer from './components/ReviewDrawer.vue'
+import { knowsMessage } from '@/knows-core/feedback'
 import { listSessions, getSessionReview, exportSessionWord, retrySummary } from '@/api/knows/session'
-import { Loading } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
 
 const router = useRouter()
+const route = useRoute()
 
 const loading = ref(false)
 const list = ref([])
 const total = ref(0)
 const status = ref('')
 const queryParams = ref({ pageNum: 1, pageSize: 10 })
+const statusFilters = [
+  { label: '全部', value: '' },
+  { label: '进行中', value: '0' },
+  { label: '已结束', value: '1' },
+  { label: '已归档', value: '2' }
+]
 
 const drawerVisible = ref(false)
 const reviewLoading = ref(false)
@@ -163,6 +152,7 @@ let summaryTimer = null           // 异步总结轮询定时器（2s/次，最�
 
 const typeText = (t) => ({ '0': '标准面试', '1': '专项刷题', '2': '自由对话' }[t] ?? '-')
 const statusText = (s) => ({ '0': '进行中', '1': '已结束', '2': '已归档' }[s] ?? '-')
+const statusTone = (s) => ({ '0': 'primary', '1': 'success', '2': 'neutral' }[s] ?? 'neutral')
 
 /** 加载会话列表（行级过滤后端完成，无需前端处理） */
 async function getList() {
@@ -176,7 +166,12 @@ async function getList() {
   }
 }
 
-/** 切换状态 Tabs */
+/** 切换状态胶囊筛选 */
+function selectStatus(value) {
+  status.value = value
+  handleQuery()
+}
+
 function handleQuery() {
   queryParams.value.pageNum = 1
   getList()
@@ -196,7 +191,7 @@ async function openReview(row) {
       startSummaryPoll(row.sessionId)
     }
   } catch (e) {
-    ElMessage.error('复盘数据加载失败')
+    knowsMessage.error('复盘数据加载失败')
   } finally {
     reviewLoading.value = false
   }
@@ -219,7 +214,7 @@ function startSummaryPoll(sessionId) {
       const st = fresh.summarizeStatus
       if (st === 'DONE' || st === 'FAILED' || st === 'NONE') {
         stopSummaryPoll()
-        if (st === 'DONE') ElMessage.success('综合评价生成完成')
+        if (st === 'DONE') knowsMessage.success('综合评价生成完成')
       }
     } catch (e) {
       // 网络抖动忽略，等待下个周期
@@ -244,18 +239,19 @@ async function handleRetrySummary() {
   try {
     await retrySummary(sid)
     review.value.summarizeStatus = 'RUNNING'
-    ElMessage.success('已重新生成，完成后自动刷新')
+    knowsMessage.success('已重新生成，完成后自动刷新')
     startSummaryPoll(sid)
   } catch (e) {
-    ElMessage.error('重试失败，请稍后再试')
+    knowsMessage.error('重试失败，请稍后再试')
   } finally {
     retrying.value = false
   }
 }
 
-/** 继续进行中的面试 */
+/** 继续进行中的面试：C 端路由留在 C 壳，后台菜单入口保持兼容 */
 function continueChat(row) {
-  router.push({ path: '/knows/chat', query: { sessionId: row.sessionId } })
+  const chatPath = route.path.startsWith('/app') ? '/app/chat' : '/knows/chat'
+  router.push({ path: chatPath, query: { sessionId: row.sessionId } })
 }
 
 /** 导出整场复盘 Word（固定结构，后台生成 .docx） */
@@ -264,9 +260,9 @@ async function handleExport() {
   try {
     const filename = '面试复盘-' + (review.value.roleName || '面试') + '.docx'
     await exportSessionWord(review.value.sessionId, filename)
-    ElMessage.success('Word 导出成功')
+    knowsMessage.success('Word 导出成功')
   } catch (e) {
-    ElMessage.error('Word 导出失败，请稍后重试')
+    knowsMessage.error('Word 导出失败，请稍后重试')
   } finally {
     exporting.value = false
   }
@@ -283,182 +279,84 @@ onBeforeUnmount(stopSummaryPoll)
 
 <style scoped lang="scss">
 .review-page {
-  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--knows-space-4);
+  padding: var(--knows-space-5) var(--knows-space-6);
 }
-
-/* 会话列表卡片容器 */
 .review-card {
-  padding: 8px 20px 4px;
-  background: #fff;
-  border: 1px solid #e5e6eb;
-  border-radius: 16px;
+  --knows-ui-card-pad: var(--knows-space-3);
 }
-
-/* Tabs：品牌激活态 */
-.review-tabs {
-  :deep(.el-tabs__nav-wrap::after) {
-    height: 1px;
-    background-color: #e5e6eb;
-  }
-  :deep(.el-tabs__item) {
-    height: 44px;
-    color: #4e5969;
-    &:hover {
-      color: #165dff;
-    }
-    &.is-active {
-      color: #165dff;
-      font-weight: 500;
-    }
-  }
-  :deep(.el-tabs__active-bar) {
-    height: 2px;
-    background-color: #165dff;
-  }
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--knows-space-2);
+  margin-bottom: var(--knows-space-3);
 }
-
-.table-wrap {
-  padding: 8px 0 8px;
-
+.filter-icon {
+  color: var(--knows-text-tertiary);
+}
+.num-cell {
+  font-variant-numeric: tabular-nums;
+}
+.desktop-table {
   :deep(.el-table) {
-    --el-table-border-color: #f0f1f5;
-    --el-table-header-bg-color: #f7f8fa;
-    --el-table-header-text-color: #4e5969;
-    border-radius: 12px;
-    overflow: hidden;
+    --el-table-border-color: var(--knows-border-lighter);
+    --el-table-header-bg-color: var(--knows-surface-subtle);
+    --el-table-header-text-color: var(--knows-text-secondary);
+    --el-table-row-hover-bg-color: var(--knows-surface-muted);
+    font-size: var(--knows-font-sm);
+  }
+  :deep(.el-table th.el-table__cell) {
+    height: 44px;
+    padding: 0;
+    border-bottom: 1px solid var(--knows-border-subtle);
+    font-weight: var(--knows-font-weight-medium);
+  }
+  :deep(.el-table td.el-table__cell) {
+    height: 56px;
+    padding: 0;
+    border-bottom: 1px solid var(--knows-border-lighter);
+  }
+  :deep(.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell) {
+    background: var(--knows-surface);
   }
 }
-
-/* 状态标签：浅底克制风格 */
-.status-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  font-size: 12px;
-  line-height: 18px;
-  border-radius: 4px;
-  white-space: nowrap;
+.mobile-list {
+  display: none;
+  flex-direction: column;
+  gap: var(--knows-space-3);
 }
-.status-0 {
-  color: #165dff;
-  background: #e8f3ff;
-}
-.status-1 {
-  color: #4e5969;
-  background: #f2f3f5;
-}
-.status-2 {
-  color: #86909c;
-  background: #f2f3f5;
-}
-
-/* 品牌主色按钮（导出Word） */
-.btn-brand {
-  border-radius: 8px;
-  --el-button-bg-color: #165dff;
-  --el-button-border-color: #165dff;
-  --el-button-text-color: #fff;
-  --el-button-hover-bg-color: #367bff;
-  --el-button-hover-border-color: #367bff;
-  --el-button-hover-text-color: #fff;
-  --el-button-active-bg-color: #0e4fd4;
-  --el-button-active-border-color: #0e4fd4;
-}
-
-/* 抽屉内 */
-.drawer-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 12px;
-}
-.eval-box {
-  margin-top: 14px;
-  padding: 14px 16px;
-  background: #f2f3f5;
-  border-radius: 8px;
-}
-.eval-title {
-  font-weight: 600;
-  margin-bottom: 6px;
-  color: #1d2129;
-}
-.eval-content {
-  line-height: 1.7;
-  color: #4e5969;
-  white-space: pre-wrap;
-}
-/* 综合评价-生成中 */
-.eval-pending {
-  background: #e8f3ff;
-}
-.eval-loading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #4e5969;
-  line-height: 1.7;
-}
-/* 综合评价-生成失败 */
-.eval-failed {
-  background: #fff7e8;
-}
-.eval-fail-row {
+.mobile-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  color: #4e5969;
-  line-height: 1.7;
+  gap: var(--knows-space-2);
 }
-.review-timeline {
-  margin-top: 16px;
-  padding: 4px 0;
+.mobile-title {
+  font-size: var(--knows-font-md);
+  font-weight: var(--knows-font-weight-semibold);
+  color: var(--knows-text-primary);
 }
-.msg-item {
-  margin-bottom: 12px;
+.mobile-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--knows-space-1) var(--knows-space-3);
+  font-size: var(--knows-font-sm);
+  color: var(--knows-text-secondary);
 }
-.msg-head {
+.mobile-actions {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 4px;
+  flex-wrap: wrap;
+  gap: var(--knows-space-2);
+  padding-top: var(--knows-space-2);
+  border-top: 1px solid var(--knows-border-lighter);
 }
-.msg-name {
-  font-weight: 600;
-  font-size: 13px;
-  color: #1d2129;
-}
-.msg-round {
-  font-size: 12px;
-  color: #86909c;
-}
-.msg-time {
-  font-size: 12px;
-  color: #86909c;
-}
-.msg-content {
-  padding: 10px 12px;
-  border-radius: 8px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.msg-user .msg-content {
-  background: #e8f3ff;
-}
-.msg-ai .msg-content {
-  background: #f2f3f5;
-}
-.msg-score {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.8;
-}
-.msg-score .score {
-  color: #165dff;
-  margin-right: 12px;
-}
-.msg-score .suggestion {
-  color: #86909c;
+@media (max-width: 767px) {
+  .review-page { padding: var(--knows-space-4); }
+  .desktop-table { display: none; }
+  .mobile-list { display: flex; }
+  .filter-chip { min-height: var(--knows-touch-min); }
 }
 </style>

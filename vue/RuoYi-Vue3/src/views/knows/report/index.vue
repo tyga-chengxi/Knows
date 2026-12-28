@@ -1,50 +1,76 @@
 <template>
-  <div class="app-container report-page">
-    <div class="report-card">
-      <el-tabs v-model="activeTab" class="report-tabs">
+  <div class="app-container knows-page knows-theme-v2 report-page">
+    <KnowsPageHeader title="周报" />
+
+    <KnowsCard padding="sm" class="report-card">
+      <el-tabs v-model="activeTab" class="knows-ui-underline-tabs report-tabs">
         <el-tab-pane label="我的周报" name="report">
           <div class="tab-toolbar">
             <span class="toolbar-tip">
               每周日 20:00 自动汇总本周面试与投递情况并邮件推送；开关在「个人中心 → 消息通知」。
             </span>
-            <el-button plain icon="Refresh" @click="loadReports">刷新</el-button>
+            <KnowsButton plain icon="refresh" class="knows-touch-target-mobile" @click="loadReports">刷新</KnowsButton>
           </div>
-          <el-table :data="reports" v-loading="loading" max-height="560">
-            <el-table-column label="周次" prop="weekKey" width="120" />
-            <el-table-column label="统计区间" width="200">
-              <template #default="{ row }">{{ row.weekStart || '-' }} ~ {{ row.weekEnd || '-' }}</template>
-            </el-table-column>
-            <el-table-column label="本周概况" min-width="260" :show-overflow-tooltip="true">
-              <template #default="{ row }">{{ summaryOf(row) }}</template>
-            </el-table-column>
-            <el-table-column label="生成状态" width="100" align="center">
-              <template #default="{ row }">
-                <el-tag size="small" :type="statusTag(row.status)">{{ statusText(row.status) }}</el-tag>
+          <div class="knows-ui-table-shell desktop-table">
+            <el-table :data="reports" v-loading="loading" max-height="560" :row-style="{ height: '56px' }" class="report-table">
+              <el-table-column label="周次" prop="weekKey" width="120" />
+              <el-table-column label="统计区间" width="200">
+                <template #default="{ row }"><span class="tabular">{{ row.weekStart || '-' }} ~ {{ row.weekEnd || '-' }}</span></template>
+              </el-table-column>
+              <el-table-column label="本周概况" min-width="260" :show-overflow-tooltip="true">
+                <template #default="{ row }">{{ summaryOf(row) }}</template>
+              </el-table-column>
+              <el-table-column label="生成状态" width="100" align="center">
+                <template #default="{ row }">
+                  <KnowsChip :tone="statusTag(row.status)" size="sm">{{ statusText(row.status) }}</KnowsChip>
+                </template>
+              </el-table-column>
+              <el-table-column label="邮件" width="100" align="center">
+                <template #default="{ row }">
+                  <KnowsChip :tone="emailTag(row.emailStatus)" size="sm">{{ emailText(row.emailStatus) }}</KnowsChip>
+                </template>
+              </el-table-column>
+              <el-table-column label="生成时间" prop="createTime" width="160" align="center" />
+              <el-table-column label="操作" width="170" align="center" fixed="right">
+                <template #default="{ row }">
+                  <KnowsButton type="text" size="sm" icon="eye" class="knows-touch-target-mobile" @click="openDetail(row)" v-hasPermi="['knows:report:query']">
+                    查看
+                  </KnowsButton>
+                  <KnowsButton
+                    type="text"
+                    size="sm"
+                    icon="refresh"
+                    class="knows-touch-target-mobile"
+                    @click="handleRegenerate(row)"
+                    v-hasPermi="['knows:report:regenerate']"
+                  >重生成</KnowsButton>
+                </template>
+              </el-table-column>
+              <template #empty>
+                <KnowsEmpty icon="calendar" description="暂无周报。开启周报后，每周日自动生成本周复盘" />
               </template>
-            </el-table-column>
-            <el-table-column label="邮件" width="100" align="center">
-              <template #default="{ row }">
-                <el-tag size="small" :type="emailTag(row.emailStatus)">{{ emailText(row.emailStatus) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="生成时间" prop="createTime" width="160" align="center" />
-            <el-table-column label="操作" width="170" align="center" fixed="right">
-              <template #default="{ row }">
-                <el-button link type="primary" icon="View" @click="openDetail(row)" v-hasPermi="['knows:report:query']">
-                  查看
-                </el-button>
-                <el-button
-                  link type="primary"
-                  icon="Refresh"
-                  @click="handleRegenerate(row)"
-                  v-hasPermi="['knows:report:regenerate']"
-                >重生成</el-button>
-              </template>
-            </el-table-column>
-            <template #empty>
-              <el-empty description="暂无周报。开启周报后，每周日自动生成本周复盘" />
-            </template>
-          </el-table>
+            </el-table>
+          </div>
+
+          <div class="mobile-list">
+            <KnowsCard v-for="row in reports" :key="row.reportId" padding="sm" class="mobile-card">
+              <div class="mobile-head">
+                <span class="mobile-title">{{ row.weekKey }}</span>
+                <KnowsChip :tone="statusTag(row.status)" size="sm">{{ statusText(row.status) }}</KnowsChip>
+              </div>
+              <div class="mobile-meta">
+                <span class="tabular">{{ row.weekStart || '-' }} ~ {{ row.weekEnd || '-' }}</span>
+                <span>{{ summaryOf(row) }}</span>
+                <span>邮件：<KnowsChip :tone="emailTag(row.emailStatus)" size="sm">{{ emailText(row.emailStatus) }}</KnowsChip></span>
+                <span class="tabular">生成时间：{{ row.createTime || '-' }}</span>
+              </div>
+              <div class="mobile-actions">
+                <KnowsButton type="text" size="sm" icon="eye" class="knows-touch-target-mobile" @click="openDetail(row)" v-hasPermi="['knows:report:query']">查看</KnowsButton>
+                <KnowsButton type="text" size="sm" icon="refresh" class="knows-touch-target-mobile" @click="handleRegenerate(row)" v-hasPermi="['knows:report:regenerate']">重生成</KnowsButton>
+              </div>
+            </KnowsCard>
+            <KnowsEmpty v-if="!loading && !reports.length" icon="calendar" description="暂无周报。开启周报后，每周日自动生成本周复盘" />
+          </div>
         </el-tab-pane>
 
         <el-tab-pane v-if="canViewNotifyLogs" label="提醒记录" name="log">
@@ -52,99 +78,86 @@
             <span class="toolbar-tip">
               周报与投递提醒的每次发送都会留痕：状态为「通道未配置」表示服务端没配 MAIL_USERNAME，内容仍可在站内查看。
             </span>
-            <el-button plain icon="Refresh" @click="loadLogs">刷新</el-button>
+            <KnowsButton plain icon="refresh" class="knows-touch-target-mobile" @click="loadLogs">刷新</KnowsButton>
           </div>
-          <el-table :data="logs" v-loading="logLoading" max-height="560">
-            <el-table-column label="时间" prop="createTime" width="170" align="center" />
-            <el-table-column label="类型" width="90" align="center">
-              <template #default="{ row }">
-                <el-tag size="small" :type="row.notifyType === '1' ? 'success' : 'warning'">
-                  {{ row.notifyType === '1' ? '周报' : '投递提醒' }}
-                </el-tag>
+          <div class="knows-ui-table-shell desktop-table">
+            <el-table :data="logs" v-loading="logLoading" max-height="560" :row-style="{ height: '56px' }" class="report-table">
+              <el-table-column label="时间" prop="createTime" width="170" align="center" />
+              <el-table-column label="类型" width="90" align="center">
+                <template #default="{ row }">
+                  <KnowsChip :tone="row.notifyType === '1' ? 'success' : 'warning'" size="sm">
+                    {{ row.notifyType === '1' ? '周报' : '投递提醒' }}
+                  </KnowsChip>
+                </template>
+              </el-table-column>
+              <el-table-column label="主题" prop="title" min-width="220" :show-overflow-tooltip="true" />
+              <el-table-column label="摘要" prop="summary" min-width="200" :show-overflow-tooltip="true">
+                <template #default="{ row }">{{ row.summary || '-' }}</template>
+              </el-table-column>
+              <el-table-column label="涉及条数" prop="targetCount" width="90" align="center" />
+              <el-table-column label="状态" width="110" align="center">
+                <template #default="{ row }">
+                  <KnowsChip :tone="logTag(row.status)" size="sm">{{ logText(row.status) }}</KnowsChip>
+                </template>
+              </el-table-column>
+              <el-table-column label="收件邮箱" prop="email" width="200" :show-overflow-tooltip="true" />
+              <el-table-column label="失败原因" prop="errorMsg" min-width="180" :show-overflow-tooltip="true">
+                <template #default="{ row }">{{ row.errorMsg || '-' }}</template>
+              </el-table-column>
+              <template #empty>
+                <KnowsEmpty icon="history" description="暂无发送记录" />
               </template>
-            </el-table-column>
-            <el-table-column label="主题" prop="title" min-width="220" :show-overflow-tooltip="true" />
-            <el-table-column label="摘要" prop="summary" min-width="200" :show-overflow-tooltip="true">
-              <template #default="{ row }">{{ row.summary || '-' }}</template>
-            </el-table-column>
-            <el-table-column label="涉及条数" prop="targetCount" width="90" align="center" />
-            <el-table-column label="状态" width="110" align="center">
-              <template #default="{ row }">
-                <el-tag size="small" :type="logTag(row.status)">{{ logText(row.status) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="收件邮箱" prop="email" width="200" :show-overflow-tooltip="true" />
-            <el-table-column label="失败原因" prop="errorMsg" min-width="180" :show-overflow-tooltip="true">
-              <template #default="{ row }">{{ row.errorMsg || '-' }}</template>
-            </el-table-column>
-            <template #empty>
-              <el-empty description="暂无发送记录" :image-size="60" />
-            </template>
-          </el-table>
+            </el-table>
+          </div>
+
+          <div class="mobile-list">
+            <KnowsCard v-for="(row, idx) in logs" :key="row.logId || row.createTime || idx" padding="sm" class="mobile-card">
+              <div class="mobile-head">
+                <span class="mobile-title">{{ row.title }}</span>
+                <KnowsChip :tone="logTag(row.status)" size="sm">{{ logText(row.status) }}</KnowsChip>
+              </div>
+              <div class="mobile-meta">
+                <span class="tabular">{{ row.createTime || '-' }}</span>
+                <span>类型：{{ row.notifyType === '1' ? '周报' : '投递提醒' }}</span>
+                <span>摘要：{{ row.summary || '-' }}</span>
+                <span class="tabular">涉及条数：{{ row.targetCount ?? '-' }}</span>
+                <span>收件邮箱：{{ row.email || '-' }}</span>
+                <span>失败原因：{{ row.errorMsg || '-' }}</span>
+              </div>
+            </KnowsCard>
+            <KnowsEmpty v-if="!logLoading && !logs.length" icon="history" description="暂无发送记录" />
+          </div>
         </el-tab-pane>
       </el-tabs>
-    </div>
+    </KnowsCard>
 
     <!-- 周报详情 -->
-    <el-drawer v-model="drawerVisible" :title="'周报 · ' + (current.weekKey || '')" size="56%" destroy-on-close>
-      <div v-loading="detailLoading">
-        <div class="drawer-toolbar">
-          <el-button plain icon="Refresh" @click="handleRegenerate(current)" v-hasPermi="['knows:report:regenerate']">
-            重新生成并重发
-          </el-button>
-        </div>
-        <el-descriptions :column="2" border size="small">
-          <el-descriptions-item label="周次">{{ current.weekKey || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="区间">{{ current.weekStart }} ~ {{ current.weekEnd }}</el-descriptions-item>
-          <el-descriptions-item label="生成状态">{{ statusText(current.status) }}</el-descriptions-item>
-          <el-descriptions-item label="邮件状态">{{ emailText(current.emailStatus) }}</el-descriptions-item>
-          <el-descriptions-item label="消耗 token">{{ current.tokenUsage ?? '-' }}</el-descriptions-item>
-          <el-descriptions-item label="生成模型">{{ current.modelName || '-' }}</el-descriptions-item>
-        </el-descriptions>
-
-        <div v-if="current.status === '0'" class="report-box report-pending">
-          <div class="report-title">本周复盘</div>
-          <div class="report-loading">
-            <el-icon class="is-loading"><Loading /></el-icon>
-            <span>正在生成…</span>
-          </div>
-        </div>
-        <div v-else-if="current.status === '2'" class="report-box report-failed">
-          <div class="report-title">本周复盘</div>
-          <div class="report-fail-row">
-            <span>生成失败：{{ current.errorMsg || 'AI 服务异常' }}</span>
-            <el-button v-hasPermi="['knows:report:regenerate']" link type="primary" @click="handleRegenerate(current)">重新生成</el-button>
-          </div>
-        </div>
-        <div v-else-if="current.status === '3'" class="report-box">
-          <div class="report-title">本周复盘</div>
-          <div class="report-fail-row">本周没有面试与投递记录，未生成报告（不发空邮件）。</div>
-        </div>
-        <div v-else-if="current.report" class="report-box">
-          <div class="report-title">本周复盘</div>
-          <div class="markdown-body" v-html="renderedReport"></div>
-        </div>
-
-        <div v-if="statItems.length" class="stat-block">
-          <div class="stat-title">本周数据快照</div>
-          <div v-for="(item, idx) in statItems" :key="idx" class="stat-row">
-            <span class="stat-key">{{ item.key }}</span>
-            <span class="stat-value">{{ item.value }}</span>
-          </div>
-        </div>
-      </div>
-    </el-drawer>
+    <ReportDrawer
+      v-model:visible="drawerVisible"
+      :current="current"
+      :loading="detailLoading"
+      :stat-items="statItems"
+      :rendered-report="renderedReport"
+      :status-text="statusText"
+      :email-text="emailText"
+      @regenerate="handleRegenerate"
+    />
   </div>
 </template>
 
 <script setup name="KnowsReport">
+import KnowsPageHeader from '@/components/KnowsUI/KnowsPageHeader.vue'
+import KnowsCard from '@/components/KnowsUI/KnowsCard.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import KnowsButton from '@/components/KnowsUI/KnowsButton.vue'
+import KnowsEmpty from '@/components/KnowsUI/KnowsEmpty.vue'
+import ReportDrawer from './components/ReportDrawer.vue'
+import { knowsConfirm, knowsMessage } from '@/knows-core/feedback'
 import { renderSafeMarkdown } from '@/utils/sanitize'
-import { Loading } from '@element-plus/icons-vue'
 import { listWeeklyReports, getWeeklyReport, regenerateWeeklyReport } from '@/api/knows/report'
 import { listNotifyLogs } from '@/api/knows/notify'
 import auth from '@/plugins/auth'
 
-const { proxy } = getCurrentInstance()
 const canViewNotifyLogs = computed(() => auth.hasPermi('knows:notify:query'))
 
 const activeTab = ref('report')
@@ -193,11 +206,11 @@ function summaryOf(row) {
 }
 
 const statusText = (s) => ({ '0': '生成中', '1': '已生成', '2': '生成失败', '3': '无数据' }[s] ?? '-')
-const statusTag = (s) => ({ '0': 'info', '1': 'success', '2': 'danger', '3': 'info' }[s] ?? 'info')
+const statusTag = (s) => ({ '0': 'info', '1': 'success', '2': 'danger', '3': 'neutral' }[s] ?? 'neutral')
 const emailText = (s) => ({ '0': '未发送', '1': '已发送', '2': '发送失败', '3': '通道未配置' }[s] ?? '-')
 const emailTag = (s) => ({ '0': 'info', '1': 'success', '2': 'danger', '3': 'warning' }[s] ?? 'info')
 const logText = (s) => ({ '0': '发送中', '1': '已发送', '2': '发送失败', '3': '通道未配置', '4': '跳过' }[s] ?? '-')
-const logTag = (s) => ({ '0': 'info', '1': 'success', '2': 'danger', '3': 'warning', '4': 'info' }[s] ?? 'info')
+const logTag = (s) => ({ '0': 'info', '1': 'success', '2': 'danger', '3': 'warning', '4': 'neutral' }[s] ?? 'neutral')
 
 async function loadReports() {
   loading.value = true
@@ -241,13 +254,13 @@ async function openDetail(row) {
 async function handleRegenerate(row) {
   if (!row || !row.reportId) return
   try {
-    await proxy.$modal.confirm('重新生成会用最新数据覆盖本周报告并重发邮件，确认继续？')
+    await knowsConfirm('重新生成会用最新数据覆盖本周报告并重发邮件，确认继续？', '提示')
   } catch (e) {
     return
   }
   try {
     const res = await regenerateWeeklyReport(row.reportId)
-    proxy.$modal.msgSuccess(res.msg || '已重新生成')
+    knowsMessage.success(res.msg || '已重新生成')
     loadReports()
     loadLogs()
     if (drawerVisible.value) {
@@ -268,121 +281,95 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .report-page {
-  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--knows-space-4);
+  padding: var(--knows-space-5) var(--knows-space-6);
 }
 .report-card {
-  padding: 8px 20px 4px;
-  background: #fff;
-  border: 1px solid #e5e6eb;
-  border-radius: 16px;
-
-  :deep(.el-table) {
-    --el-table-border-color: #f0f1f5;
-    --el-table-header-bg-color: #f7f8fa;
-    --el-table-header-text-color: #4e5969;
-    border-radius: 12px;
-    overflow: hidden;
-  }
+  --knows-ui-card-pad: var(--knows-space-3);
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 .report-tabs {
-  :deep(.el-tabs__item.is-active) {
-    color: #165dff;
-    font-weight: 500;
-  }
-  :deep(.el-tabs__active-bar) {
-    background-color: #165dff;
+  :deep(.el-tabs__header) {
+    margin-bottom: 0;
   }
 }
 .tab-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 6px 0 12px;
+  gap: var(--knows-space-3);
+  margin: var(--knows-space-2) 0 var(--knows-space-3);
+  padding: var(--knows-space-3) var(--knows-space-4);
+  background: var(--knows-surface-muted);
+  border-radius: var(--knows-radius-md);
 }
 .toolbar-tip {
-  font-size: 12px;
-  color: #86909c;
+  font-size: var(--knows-font-xs);
+  color: var(--knows-text-secondary);
   line-height: 1.6;
 }
-.drawer-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 12px;
+.desktop-table {
+  :deep(.el-table) {
+    --el-table-border-color: var(--knows-border-lighter);
+    --el-table-header-bg-color: var(--knows-surface-subtle);
+    --el-table-header-text-color: var(--knows-text-secondary);
+    --el-table-row-hover-bg-color: var(--knows-surface-muted);
+    font-size: var(--knows-font-sm);
+  }
+  :deep(.el-table th.el-table__cell) {
+    height: 44px;
+    padding: 0;
+    border-bottom: 1px solid var(--knows-border-subtle);
+    font-weight: var(--knows-font-weight-medium);
+  }
+  :deep(.el-table td.el-table__cell) {
+    height: 56px;
+    padding: 0;
+    border-bottom: 1px solid var(--knows-border-lighter);
+  }
+  :deep(.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell) {
+    background: var(--knows-surface);
+  }
 }
-.report-box {
-  margin-top: 16px;
-  padding: 14px 16px;
-  background: #f7f8fa;
-  border-radius: 8px;
+.mobile-list {
+  display: none;
+  flex-direction: column;
+  gap: var(--knows-space-3);
 }
-.report-title {
-  font-weight: 600;
-  margin-bottom: 8px;
-  color: #1d2129;
-}
-.report-pending {
-  background: #e8f3ff;
-}
-.report-loading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #4e5969;
-}
-.report-failed {
-  background: #fff7e8;
-}
-.report-fail-row {
+.mobile-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  color: #4e5969;
+  gap: var(--knows-space-2);
 }
-.markdown-body {
-  line-height: 1.75;
-  color: #1d2129;
+.mobile-title {
+  font-size: var(--knows-font-md);
+  font-weight: var(--knows-font-weight-semibold);
+  color: var(--knows-text-primary);
   word-break: break-word;
-
-  :deep(h2),
-  :deep(h3) {
-    margin: 14px 0 8px;
-    font-size: 15px;
-    color: #165dff;
-  }
-  :deep(p) {
-    margin: 6px 0;
-  }
-  :deep(ul),
-  :deep(ol) {
-    padding-left: 20px;
-    margin: 6px 0;
-  }
-  :deep(li) {
-    margin: 4px 0;
-  }
 }
-.stat-block {
-  margin-top: 16px;
-  padding: 12px 16px;
-  background: #f2f3f5;
-  border-radius: 8px;
-}
-.stat-title {
-  font-weight: 600;
-  margin-bottom: 8px;
-  color: #1d2129;
-}
-.stat-row {
+.mobile-meta {
   display: flex;
-  font-size: 13px;
-  line-height: 1.9;
+  flex-direction: column;
+  gap: var(--knows-space-1);
+  font-size: var(--knows-font-sm);
+  color: var(--knows-text-secondary);
 }
-.stat-key {
-  width: 130px;
-  color: #86909c;
+.mobile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--knows-space-2);
+  padding-top: var(--knows-space-2);
+  border-top: 1px solid var(--knows-border-lighter);
 }
-.stat-value {
-  color: #1d2129;
+@media (max-width: 767px) {
+  .report-page { padding: var(--knows-space-4); }
+  .tab-toolbar { flex-direction: column; align-items: stretch; }
+  .desktop-table { display: none; }
+  .mobile-list { display: flex; }
 }
 </style>
