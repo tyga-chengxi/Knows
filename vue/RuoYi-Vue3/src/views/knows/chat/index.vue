@@ -1,9 +1,11 @@
 <template>
-  <div class="chat-container">
+  <div class="app-container knows-page knows-theme-v2 knows-page--chat chat-container">
     <!-- 顶部栏（无假默认值：加载中显示骨架占位） -->
     <div class="chat-header">
       <div class="header-left">
-        <el-button text icon="ArrowLeft" class="back-btn" @click="goBack" />
+        <button type="button" class="back-btn knows-touch-target" aria-label="返回" @click="goBack">
+          <KnowsIcon name="back" :size="18" />
+        </button>
         <el-skeleton v-if="loadingHistory" animated class="header-skeleton">
           <template #template>
             <el-skeleton-item variant="text" style="width: 140px; height: 20px" />
@@ -11,15 +13,17 @@
         </el-skeleton>
         <template v-else>
           <span class="header-title">{{ sessionMeta.roleName || 'AI面试' }}</span>
-          <span v-if="sessionMeta.difficultyLevel" class="header-tag tag-difficulty">难度 {{ sessionMeta.difficultyLevel }}</span>
-          <span v-if="sessionMeta.pressureMode === '1'" class="header-tag tag-pressure">压力模式</span>
-          <el-tag v-if="archived" size="small" type="info" effect="plain">已归档（只读）</el-tag>
-          <el-tag v-else-if="ended" size="small" type="info" effect="plain">已结束</el-tag>
+          <KnowsChip v-if="sessionMeta.difficultyLevel" tone="neutral" size="sm">难度 {{ sessionMeta.difficultyLevel }}</KnowsChip>
+          <KnowsChip v-if="sessionMeta.pressureMode === '1'" tone="warning" size="sm">压力模式</KnowsChip>
+          <KnowsChip v-if="archived" tone="info" size="sm">已归档（只读）</KnowsChip>
+          <KnowsChip v-else-if="ended" tone="info" size="sm">已结束</KnowsChip>
         </template>
       </div>
       <div class="header-right">
-        <el-dropdown v-if="canOperateMenu" trigger="click" @command="handleContextMenu">
-          <el-button text icon="MoreFilled" />
+        <el-dropdown v-if="canOperateMenu" trigger="click" popper-class="knows-layer" @command="handleContextMenu">
+          <button type="button" class="more-btn knows-touch-target" aria-label="更多操作">
+            <KnowsIcon name="chevron-down" :size="18" />
+          </button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item v-hasPermi="['knows:chat:clear']" command="clear" :disabled="ended || archived || isBusy">清空上下文</el-dropdown-item>
@@ -33,55 +37,61 @@
     <!-- 断线续传横幅（仅 reconnecting 态出现） -->
     <div v-if="turnState === 'reconnecting'" class="status-banner banner-reconnecting">
       <span>网络波动，正在从 #{{ reconnectInfo?.afterSeq ?? lastSeq }} 续传中...</span>
-      <el-button size="small" type="warning" plain @click="reconnectNow">立即重连</el-button>
+      <KnowsButton type="warning" plain size="sm" class="knows-touch-target-mobile" @click="reconnectNow">立即重连</KnowsButton>
     </div>
 
     <!-- 冲突 / 限流轻量提示条 -->
     <div v-else-if="turnState === 'conflict' || turnState === 'rate_limited'" class="status-banner banner-warning">
       <span>{{ lastError?.userMessage || '当前请求受限，请稍后重试' }}</span>
-      <el-button v-if="failedTurn" size="small" type="warning" plain @click="retryLastTurn()">重试本轮</el-button>
+      <KnowsButton v-if="failedTurn" type="warning" plain size="sm" class="knows-touch-target-mobile" @click="retryLastTurn()">重试本轮</KnowsButton>
     </div>
 
     <!-- 消息列表 -->
     <div class="chat-messages" ref="messagesRef">
-      <div v-if="!loadingHistory && !messages.length && !isBusy" class="chat-empty">
-        <el-icon :size="44" color="#C9CDD4"><ChatDotRound /></el-icon>
-        <p class="empty-title">面试即将开始</p>
-        <p class="empty-desc">发送第一条消息，{{ sessionMeta.roleName || 'AI面试官' }} 将开始提问</p>
-      </div>
-      <ChatMessage
-        v-for="(msg, idx) in messages"
-        :key="msg.recordId ?? msg.turnId ?? idx"
-        :sender="msg.sender"
-        :content="msg.content"
-        :created-at="msg.createdAt"
-        :question-score="msg.questionScore"
-        :suggestion="msg.suggestion"
-        :role-name="sessionMeta.roleName || 'AI面试官'"
-        :intent="msg.intent"
-        :citations="msg.citations || []"
-        :failed="Boolean(msg.failed)"
-        :error-code="msg.errorCode || ''"
-        :error-message="msg.errorMessage || ''"
-      >
-        <template v-if="msg.failed" #retry>
-          <el-button size="small" type="danger" plain :disabled="isBusy || ended || archived" @click="retryLastTurn(msg)">重试本轮</el-button>
-        </template>
-      </ChatMessage>
-      <!-- 流式渲染占位 -->
-      <div v-if="isBusy" class="chat-streaming">
+      <div class="chat-read-column">
+        <div v-if="!loadingHistory && !messages.length && !isBusy" class="chat-empty">
+          <KnowsIcon name="ai" :size="40" class="empty-icon" />
+          <p class="empty-title">面试即将开始</p>
+          <p class="empty-desc">发送第一条消息，{{ sessionMeta.roleName || 'AI面试官' }} 将开始提问</p>
+        </div>
         <ChatMessage
-          sender="a"
-          :content="streamContent || '正在思考中...'"
-          :citations="streamCitations"
+          v-for="(msg, idx) in messages"
+          :key="msg.recordId ?? msg.turnId ?? idx"
+          :sender="msg.sender"
+          :content="msg.content"
+          :created-at="msg.createdAt"
+          :question-score="msg.questionScore"
+          :suggestion="msg.suggestion"
           :role-name="sessionMeta.roleName || 'AI面试官'"
-        />
+          :intent="msg.intent"
+          :citations="msg.citations || []"
+          :failed="Boolean(msg.failed)"
+          :error-code="msg.errorCode || ''"
+          :error-message="msg.errorMessage || ''"
+        >
+          <template v-if="msg.failed" #retry>
+            <KnowsButton type="danger" plain size="sm" class="knows-touch-target-mobile" :disabled="isBusy || ended || archived" @click="retryLastTurn(msg)">
+              重试本轮
+            </KnowsButton>
+          </template>
+        </ChatMessage>
+        <!-- 流式渲染占位 -->
+        <div v-if="isBusy" class="chat-streaming">
+          <ChatMessage
+            sender="a"
+            :content="streamContent || '正在思考中...'"
+            :citations="streamCitations"
+            :role-name="sessionMeta.roleName || 'AI面试官'"
+          />
+        </div>
       </div>
     </div>
 
     <!-- 流式期停止生成栏 -->
     <div v-if="isBusy" class="stop-bar">
-      <el-button size="small" type="danger" plain @click="stopGeneration">■ 停止生成</el-button>
+      <KnowsButton type="danger" plain size="sm" icon="stop-square" class="knows-touch-target-mobile" @click="stopGeneration">
+        停止生成
+      </KnowsButton>
     </div>
 
     <!-- 输入区（归档/已结束只读禁用） -->
@@ -97,8 +107,10 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChatDotRound } from '@element-plus/icons-vue'
-import { ElMessageBox, ElMessage } from 'element-plus'
+import KnowsButton from '@/components/KnowsUI/KnowsButton.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import KnowsIcon from '@/components/KnowsIcon/index.vue'
+import { knowsConfirm, knowsMessage } from '@/knows-core/feedback'
 import auth from '@/plugins/auth'
 import ChatMessage from './components/ChatMessage.vue'
 import ChatInput from './components/ChatInput.vue'
@@ -148,7 +160,7 @@ const {
   sessionId: String(route.query.sessionId || ''),
   onContentUpdate: scrollToBottom,
   onSessionEnded: (payload) => {
-    ElMessageBox.confirm(
+    knowsConfirm(
       payload?.message || '面试已结束，正在生成复盘总结',
       '面试已结束',
       { confirmButtonText: '查看复盘', cancelButtonText: '留在本页', type: 'success' }
@@ -158,7 +170,7 @@ const {
   },
   onTurnError: (err) => {
     if (err?.userMessage) {
-      ElMessage.error(err.userMessage)
+      knowsMessage.error(err.userMessage)
     }
   },
 })
@@ -186,7 +198,7 @@ async function loadKeepRoundsConfig() {
 async function handleContextMenu(command) {
   if (ended.value || archived.value) return
   if (command === 'clear') {
-    ElMessageBox.confirm('请选择清空方式：', '清空上下文', {
+    knowsConfirm('请选择清空方式：', '清空上下文', {
       distinguishCancelAndClose: true,
       confirmButtonText: '全部清空',
       cancelButtonText: '保留最近' + keepRounds.value + '轮',
@@ -194,19 +206,19 @@ async function handleContextMenu(command) {
     }).then(async () => {
       await clearChatContext({ sessionId: sessionId.value, mode: 'all' })
       messages.value = []
-      ElMessage.success('已全部清空')
+      knowsMessage.success('已全部清空')
     }).catch(async (action) => {
       if (action === 'cancel') {
         await clearChatContext({ sessionId: sessionId.value, mode: 'recent', keepRounds: keepRounds.value })
         await loadHistory()
-        ElMessage.success('已保留最近' + keepRounds.value + '轮')
+        knowsMessage.success('已保留最近' + keepRounds.value + '轮')
       }
     })
   } else if (command === 'end') {
-    ElMessageBox.confirm('确认结束当前面试？').then(async () => {
+    knowsConfirm('确认结束当前面试？').then(async () => {
       await endSession(sessionId.value)
       ended.value = true
-      ElMessage.success('面试已结束')
+      knowsMessage.success('面试已结束')
     }).catch(() => {})
   }
 }
@@ -229,83 +241,60 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .chat-container {
-  display: flex;
-  flex-direction: column;
-  height: calc(100vh - 84px);
-  background: #f7f8fa;
+  display: flex; flex-direction: column; height: 100%; min-height: 0;
+  background: var(--knows-surface-page);
+  color: var(--knows-text-primary);
+  font-family: var(--knows-font-family-base);
 }
 .chat-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 24px;
-  background: #fff;
-  border-bottom: 1px solid #e5e6eb;
+  display: flex; justify-content: space-between; align-items: center;
+  min-height: 56px; padding: 0 var(--knows-space-5);
+  background: var(--knows-surface); border-bottom: 1px solid var(--knows-border-subtle);
   flex-shrink: 0;
 }
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+.header-left { display: flex; align-items: center; gap: var(--knows-space-2); min-width: 0; }
+.header-right { display: flex; flex: none; align-items: center; }
+.back-btn, .more-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--knows-touch-min); height: var(--knows-touch-min);
+  border: 0; border-radius: var(--knows-radius-circle);
+  background: transparent; color: var(--knows-text-secondary); cursor: pointer;
+  &:hover { background: var(--knows-surface-muted); color: var(--knows-color-primary); }
 }
-.header-skeleton {
-  display: inline-flex;
-  align-items: center;
-  width: 140px;
-}
-.back-btn { color: #4e5969; }
+.header-skeleton { display: inline-flex; align-items: center; width: 140px; }
 .header-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #1d2129;
-  white-space: nowrap;
+  font-size: var(--knows-font-md); font-weight: var(--knows-font-weight-semibold);
+  color: var(--knows-text-primary); white-space: nowrap;
 }
-.header-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  font-size: 12px;
-  line-height: 18px;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-.tag-difficulty { color: #4e5969; background: #f2f3f5; }
-.tag-pressure { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
 .status-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 24px;
-  font-size: 13px;
-  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--knows-space-3); padding: var(--knows-space-2) var(--knows-space-5);
+  font-size: var(--knows-font-sm); flex-shrink: 0;
 }
 .banner-reconnecting,
 .banner-warning {
-  background: var(--el-color-warning-light-9);
-  color: var(--el-color-warning-dark-2);
-  border-bottom: 1px solid var(--el-color-warning-light-7);
+  background: var(--knows-color-warning-soft);
+  color: var(--knows-color-warning-ink);
+  border-bottom: 1px solid var(--knows-color-warning-border);
 }
 .chat-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 24px 24px 16px;
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: var(--knows-space-6) var(--knows-space-5);
+}
+.chat-read-column {
+  width: 100%; max-width: var(--knows-chat-read-width); margin: 0 auto;
 }
 .chat-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  .empty-title { margin: 16px 0 8px; font-size: 16px; font-weight: 600; color: #1d2129; }
-  .empty-desc { margin: 0; font-size: 13px; color: #86909c; }
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 240px; text-align: center;
+  .empty-icon { color: var(--knows-text-tertiary); margin-bottom: var(--knows-space-3); }
+  .empty-title { margin: var(--knows-space-3) 0 var(--knows-space-2); font-size: var(--knows-font-md); font-weight: var(--knows-font-weight-semibold); color: var(--knows-text-primary); }
+  .empty-desc { margin: 0; font-size: var(--knows-font-sm); color: var(--knows-text-tertiary); }
 }
 .chat-streaming { opacity: 0.9; }
 .stop-bar {
-  display: flex;
-  justify-content: center;
-  padding: 8px 24px 0;
-  background: #fff;
+  display: flex; justify-content: center; flex-shrink: 0;
+  padding: var(--knows-space-2) var(--knows-space-5) 0;
+  background: var(--knows-surface);
 }
 </style>

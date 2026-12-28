@@ -1,88 +1,109 @@
 <template>
-  <div class="start-page">
-    <div class="start-header">
-      <h2>开始一场模拟面试</h2>
-      <p>选定职业方向与难度，匹配专属面试官，即刻开练</p>
-    </div>
+  <div class="app-container knows-page knows-theme-v2 start-page">
+    <KnowsPageHeader title="开始一场模拟面试" description="选定职业方向与难度，匹配专属面试官，即刻开练" />
 
-    <el-steps :active="current" align-center class="start-steps">
-      <el-step title="选择职业" description="确定面试方向" :icon="Briefcase" />
-      <el-step title="选择难度" description="Lv.1 ~ Lv.5" :icon="Medal" />
-      <el-step title="匹配面试官" description="选人开面" :icon="User" />
-    </el-steps>
+    <ol class="start-steps" aria-label="面试准备步骤">
+      <li
+        v-for="(step, idx) in steps"
+        :key="step.title"
+        class="start-step"
+        :class="{ 'is-current': current === idx, 'is-done': current > idx }"
+        :aria-current="current === idx ? 'step' : undefined"
+      >
+        <span class="step-indicator">
+          <KnowsIcon v-if="current > idx" name="check" :size="14" />
+          <template v-else>{{ idx + 1 }}</template>
+        </span>
+        <span class="step-copy">
+          <span class="step-title">{{ step.title }}</span>
+          <span class="step-desc">{{ step.description }}</span>
+        </span>
+      </li>
+    </ol>
 
     <!-- 第1步：职业 -->
     <div v-show="current === 0" v-loading="careerLoading" class="step-panel">
       <div v-if="careerList.length" class="card-grid">
-        <div
+        <button
           v-for="c in careerList"
           :key="c.careerId"
-          class="pick-card"
+          type="button"
+          class="pick-card knows-ui-card"
           :class="{ active: careerId === c.careerId }"
           @click="pickCareer(c)"
         >
-          <div class="card-title">
+          <KnowsIcon v-if="careerId === c.careerId" name="check" :size="16" class="pick-check" />
+          <span class="card-title">
             {{ c.careerName }}
-            <el-tag v-if="c.ownerType === 'P'" size="small" type="success">公共</el-tag>
-          </div>
-          <p class="card-desc">{{ c.description || '暂无方向描述' }}</p>
-        </div>
+            <KnowsChip v-if="c.ownerType === 'P'" tone="success" size="sm">公共</KnowsChip>
+          </span>
+          <span class="card-desc">{{ c.description || '暂无方向描述' }}</span>
+        </button>
       </div>
-      <el-empty v-else-if="!careerLoading" description="暂无可用职业，请先到「职业管理」配置">
-        <el-button type="primary" plain @click="loadCareers">重新加载</el-button>
-      </el-empty>
+      <KnowsEmpty v-else-if="!careerLoading" title="暂无可用职业，请先到「职业管理」配置">
+        <template #action>
+          <KnowsButton type="primary" plain @click="loadCareers">重新加载</KnowsButton>
+        </template>
+      </KnowsEmpty>
     </div>
 
     <!-- 第2步：难度 -->
     <div v-show="current === 1" class="step-panel">
       <div class="diff-grid">
-        <div
+        <button
           v-for="n in 5"
           :key="n"
-          class="diff-card"
+          type="button"
+          class="diff-card knows-ui-card"
           :class="{ active: difficulty === n }"
+          :aria-pressed="difficulty === n"
           @click="difficulty = n"
         >
-          <div class="diff-lv">Lv.{{ n }}</div>
-          <div class="diff-stars">{{ stars(n) }}</div>
-          <div class="diff-tip">{{ diffTip(n) }}</div>
-        </div>
+          <span class="diff-lv">Lv.{{ n }}</span>
+          <span class="diff-bars" aria-hidden="true">
+            <span v-for="s in 5" :key="s" class="diff-bar" :class="{ filled: s <= n }" />
+          </span>
+          <span class="diff-tip">{{ diffTip(n) }}</span>
+        </button>
       </div>
     </div>
 
     <!-- 第3步：面试官 -->
     <div v-show="current === 2" v-loading="interviewerLoading" class="step-panel">
       <div v-if="interviewerList.length" class="card-grid">
-        <div
+        <button
           v-for="it in interviewerList"
           :key="it.interviewerId"
-          class="pick-card"
+          type="button"
+          class="pick-card knows-ui-card"
           :class="{ active: interviewerId === it.interviewerId }"
           @click="interviewerId = it.interviewerId"
         >
-          <div class="card-title">
-            {{ it.interviewerName }}
-          </div>
-          <p class="card-desc">{{ it.personality || '专业面试官，还原真实面试场景' }}</p>
-          <div class="card-tags">
-            <el-tag v-if="it.pressureMode === '1'" size="small" type="danger">压力模式</el-tag>
-            <el-tag size="small" type="info">追问 {{ it.followupFrequency ?? '-' }}/3</el-tag>
-          </div>
-        </div>
+          <KnowsIcon v-if="interviewerId === it.interviewerId" name="check" :size="16" class="pick-check" />
+          <span class="card-title">{{ it.interviewerName }}</span>
+          <span class="card-desc">{{ it.personality || '专业面试官，还原真实面试场景' }}</span>
+          <span class="card-tags">
+            <KnowsChip v-if="it.pressureMode === '1'" tone="warning" size="sm">压力模式</KnowsChip>
+            <KnowsChip tone="info" size="sm">追问 {{ it.followupFrequency ?? '-' }}/3</KnowsChip>
+          </span>
+        </button>
       </div>
-      <el-empty v-else-if="!interviewerLoading" description="该职业暂无可用面试官，请先到「面试官管理」配置">
-        <el-button type="primary" plain @click="loadInterviewers">重新加载</el-button>
-      </el-empty>
+      <KnowsEmpty v-else-if="!interviewerLoading" title="该职业暂无可用面试官，请先到「面试官管理」配置">
+        <template #action>
+          <KnowsButton type="primary" plain @click="loadInterviewers">重新加载</KnowsButton>
+        </template>
+      </KnowsEmpty>
 
       <!-- 可选：关联一份已分析完成的简历，AI 将针对简历内容深挖提问 -->
-      <div class="resume-pick">
+      <div class="resume-pick knows-ui-card">
         <span class="resume-label">关联简历</span>
         <el-select
           v-model="resumeId"
+          popper-class="knows-layer"
           placeholder="可选：针对某份简历提问"
           clearable
           filterable
-          style="width: 320px"
+          class="resume-select"
         >
           <el-option v-for="r in resumeOptions" :key="r.resumeId" :label="r.resumeName" :value="r.resumeId" />
         </el-select>
@@ -93,25 +114,39 @@
     </div>
 
     <div class="start-footer">
-      <el-button v-if="current > 0" @click="current--">上一步</el-button>
-      <el-button v-if="current < 2" type="primary" :disabled="!stepReady" @click="current++">下一步</el-button>
-      <el-button v-else type="primary" :loading="creating" @click="start">开始面试</el-button>
+      <KnowsButton v-if="current > 0" size="lg" class="knows-touch-target-mobile" @click="current--">上一步</KnowsButton>
+      <KnowsButton v-if="current < 2" type="primary" size="lg" class="knows-touch-target-mobile" :disabled="!stepReady" @click="current++">
+        下一步
+      </KnowsButton>
+      <KnowsButton v-else type="primary" size="lg" class="knows-touch-target-mobile" :loading="creating" @click="start">
+        开始面试
+      </KnowsButton>
     </div>
   </div>
 </template>
 
 <script setup name="KnowsStart">
-import { Briefcase, Medal, User } from '@element-plus/icons-vue'
 import { useRouter, useRoute } from 'vue-router'
+import KnowsPageHeader from '@/components/KnowsUI/KnowsPageHeader.vue'
+import KnowsButton from '@/components/KnowsUI/KnowsButton.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import KnowsEmpty from '@/components/KnowsUI/KnowsEmpty.vue'
+import KnowsIcon from '@/components/KnowsIcon/index.vue'
+import { knowsMessage } from '@/knows-core/feedback'
 import { listAvailableCareers } from '@/api/knows/career'
 import { listAvailableInterviewers } from '@/api/knows/interviewer'
 import { createSession } from '@/api/knows/session'
 import { listResume } from '@/api/knows/resume'
 import auth from '@/plugins/auth'
 
-const { proxy } = getCurrentInstance()
 const router = useRouter()
 const route = useRoute()
+
+const steps = [
+  { title: '选择职业', description: '确定面试方向' },
+  { title: '选择难度', description: 'Lv.1 ~ Lv.5' },
+  { title: '匹配面试官', description: '选人开面' }
+]
 
 const current = ref(0)
 const careerLoading = ref(true)
@@ -134,10 +169,6 @@ const stepReady = computed(() => {
   if (current.value === 1) return difficulty.value != null
   return interviewerId.value != null
 })
-
-function stars(n) {
-  return '★'.repeat(n) + '☆'.repeat(5 - n)
-}
 
 function diffTip(n) {
   const tips = { 1: '入门热身', 2: '基础考核', 3: '常规面试', 4: '拔高挑战', 5: '压力极限' }
@@ -206,9 +237,12 @@ async function start() {
     const res = await createSession(payload)
     localStorage.setItem('currentSessionId', res.data.sessionId)
     localStorage.setItem('currentCareerName', careerName.value)
-    router.push({ path: '/knows/chat', query: { sessionId: res.data.sessionId } })
+    router.push({
+      path: route.path.startsWith('/app') ? '/app/chat' : '/knows/chat',
+      query: { sessionId: res.data.sessionId }
+    })
   } catch (e) {
-    proxy.$modal.msgError('创建会话失败，请稍后重试')
+    knowsMessage.error('创建会话失败，请稍后重试')
   } finally {
     creating.value = false
   }
@@ -218,142 +252,106 @@ loadCareers()
 loadResumes()
 </script>
 
-<style scoped>
-.start-page {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 24px 16px;
-}
-
-.start-header {
-  text-align: center;
-  margin-bottom: 32px;
-}
-.start-header h2 {
-  margin: 0 0 8px;
-  font-size: 22px;
-  color: var(--el-text-color-primary);
-}
-.start-header p {
-  margin: 0;
-  color: var(--el-text-color-secondary);
-  font-size: 14px;
-}
+<style scoped lang="scss">
+.start-page { padding: var(--knows-space-6) var(--knows-space-5) var(--knows-space-10); }
 
 .start-steps {
-  margin-bottom: 28px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--knows-space-3);
+  margin: 0 0 var(--knows-space-6); padding: 0; list-style: none;
 }
-
-.step-panel {
-  min-height: 260px;
+.start-step {
+  display: flex; align-items: center; gap: var(--knows-space-3);
+  padding: var(--knows-space-3) var(--knows-space-4);
+  background: var(--knows-surface);
+  border: 1px solid var(--knows-border-subtle);
+  border-radius: var(--knows-radius-lg);
+  color: var(--knows-text-tertiary);
 }
-
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 16px;
+.start-step.is-current {
+  border-color: var(--knows-color-primary-border);
+  background: var(--knows-color-primary-soft);
 }
+.step-indicator {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: var(--knows-radius-circle);
+  background: var(--knows-surface-soft); color: var(--knows-text-secondary);
+  font-size: var(--knows-font-sm); font-weight: var(--knows-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.start-step.is-current .step-indicator { background: var(--knows-color-primary); color: var(--knows-text-inverse); }
+.start-step.is-done .step-indicator { background: var(--knows-color-success-soft); color: var(--knows-color-success-ink); }
+.step-copy { display: flex; flex-direction: column; min-width: 0; }
+.step-title { color: var(--knows-text-primary); font-size: var(--knows-font-base); font-weight: var(--knows-font-weight-semibold); }
+.step-desc { color: var(--knows-text-tertiary); font-size: var(--knows-font-xs); }
 
+.step-panel { min-height: 260px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--knows-space-4); }
 .pick-card {
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-  padding: 16px;
-  cursor: pointer;
-  transition: all .2s;
-  background: var(--el-bg-color);
+  position: relative; min-height: 120px; text-align: left; appearance: none; cursor: pointer;
+  font-family: var(--knows-font-family-base);
+  border-color: var(--knows-border-subtle);
+  transition: border-color var(--knows-duration-base) var(--knows-ease-standard),
+    background-color var(--knows-duration-base) var(--knows-ease-standard);
+  &:hover { border-color: var(--knows-color-primary-border); }
+  &.active {
+    border-color: var(--knows-color-primary);
+    background: var(--knows-color-primary-soft);
+  }
 }
-.pick-card:hover {
-  border-color: var(--el-color-primary);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, .08);
+.pick-check {
+  position: absolute; top: var(--knows-space-3); right: var(--knows-space-3);
+  color: var(--knows-color-primary);
 }
-.pick-card.active {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  box-shadow: 0 4px 12px rgba(64, 158, 255, .15);
-}
-
 .card-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  margin-bottom: 8px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--knows-space-2);
+  color: var(--knows-text-primary); font-size: var(--knows-font-md); font-weight: var(--knows-font-weight-semibold);
 }
 .card-desc {
-  margin: 0 0 10px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  min-height: 36px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  min-height: 36px; margin: 0; color: var(--knows-text-secondary); font-size: var(--knows-font-sm);
 }
-.card-tags {
-  display: flex;
-  gap: 6px;
-}
+.card-tags { display: flex; flex-wrap: wrap; gap: var(--knows-space-2); }
 
-.diff-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 16px;
-}
+.diff-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--knows-space-4); }
 .diff-card {
-  text-align: center;
-  padding: 20px 8px;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all .2s;
+  display: flex; flex-direction: column; align-items: center; gap: var(--knows-space-2);
+  padding: var(--knows-space-5) var(--knows-space-2); appearance: none; cursor: pointer;
+  font-family: var(--knows-font-family-base); border-color: var(--knows-border-subtle);
+  transition: border-color var(--knows-duration-base) var(--knows-ease-standard),
+    background-color var(--knows-duration-base) var(--knows-ease-standard);
+  &:hover { border-color: var(--knows-color-primary-border); }
+  &.active { border-color: var(--knows-color-primary); background: var(--knows-color-primary-soft); }
 }
-.diff-card:hover {
-  border-color: var(--el-color-primary);
-  transform: translateY(-2px);
+.diff-lv { color: var(--knows-text-primary); font-size: var(--knows-font-xl); font-weight: var(--knows-font-weight-bold); }
+.diff-bars { display: flex; gap: var(--knows-space-1); width: 72%; }
+.diff-bar {
+  flex: 1; height: 6px; border-radius: var(--knows-radius-pill);
+  background: var(--knows-surface-soft);
 }
-.diff-card.active {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-}
-.diff-lv {
-  font-size: 20px;
-  font-weight: 700;
-  margin-bottom: 6px;
-}
-.diff-stars {
-  color: #f7ba2a;
-  letter-spacing: 2px;
-  margin-bottom: 8px;
-}
-.diff-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
+.diff-bar.filled { background: var(--knows-color-primary); }
+.diff-tip { color: var(--knows-text-secondary); font-size: var(--knows-font-xs); }
 
 .start-footer {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-  margin-top: 28px;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--knows-space-4);
+  margin-top: var(--knows-space-8);
 }
-
 .resume-pick {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px dashed var(--el-border-color-light);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--knows-space-3);
+  margin-top: var(--knows-space-5); padding: var(--knows-space-4);
+  background: var(--knows-surface-subtle);
 }
-.resume-label {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-.resume-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+.resume-label { color: var(--knows-text-primary); font-size: var(--knows-font-base); font-weight: var(--knows-font-weight-semibold); }
+.resume-select { width: 320px; max-width: 100%; }
+.resume-tip { color: var(--knows-text-tertiary); font-size: var(--knows-font-xs); }
+
+@media (max-width: 767px) {
+  .start-page { padding: var(--knows-space-4) var(--knows-space-3) var(--knows-space-8); }
+  .start-steps { grid-template-columns: minmax(0, 1fr); }
+  .diff-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--knows-space-2); }
+  .diff-card { min-height: var(--knows-touch-min); padding: var(--knows-space-3) var(--knows-space-1); }
+  .pick-card, .diff-card { min-height: var(--knows-touch-min); }
+  .resume-select { width: 100%; }
+  .start-footer { flex-direction: column; }
+  .start-footer .knows-ui-button { width: 100%; }
 }
 </style>
