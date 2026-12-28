@@ -1,0 +1,114 @@
+/* ==========================================================================
+ * Knows Element Plus 桥接层（仅 Web 专用）
+ * 作用域：显式挂载 .knows-theme-v2 / .knows-layer / .knows-layer-overlay。
+ * 说明：
+ * - P0 不把任何类挂到既有页面，故零视觉变化；
+ * - 选择器带 :root 前缀，特异性高于 html.dark，确保后台切暗色时 C 端及
+ *   C 端 Teleport 浮层仍锁定浅色墨青；
+ * - 禁止覆盖关键字；.knows-admin-layer 不在本文件锁浅色，由后台 --el-*
+ *   与 html.dark 适配（P5c）。
+ * ========================================================================== */
+:root .knows-theme-v2,
+:root .knows-layer,
+:root .knows-layer-overlay {
+  color-scheme: light;
+
+  --el-color-white: var(--knows-color-white);
+  --el-color-black: var(--knows-color-black);
+
+  --el-color-primary: var(--knows-color-primary);
+  --el-color-primary-rgb: var(--knows-color-primary-rgb);
+  --el-color-primary-light-3: var(--knows-color-primary-light-3);
+  --el-color-primary-light-5: var(--knows-color-primary-light-5);
+  --el-color-primary-light-7: var(--knows-color-primary-light-7);
+  --el-color-primary-light-8: var(--knows-color-primary-light-8);
+  --el-color-primary-light-9: var(--knows-color-primary-light-9);
+  --el-color-primary-dark-2: var(--knows-color-primary-dark-2);
+
+  --el-color-success: var(--knows-color-success);
+  --el-color-success-rgb: var(--knows-color-success-rgb);
+  --el-color-success-light-3: var(--knows-color-success-light-3);
+  --el-color-success-light-5: var(--knows-color-success-light-5);
+  --el-color-success-light-7: var(--knows-color-success-light-7);
+  --el-color-success-light-8: var(--knows-color-success-light-8);
+  --el-color-success-light-9: var(--knows-color-success-light-9);
+  --el-color-success-dark-2: var(--knows-color-success-dark-2);
+
+  --el-color-warning: var(--knows-color-warning);
+  --el-color-warning-rgb: var(--knows-color-warning-rgb);
+  --el-color-warning-light-3: var(--knows-color-warning-light-3);
+  --el-color-warning-light-5: var(--knows-color-warning-light-5);
+  --el-color-warning-light-7: var(--knows-color-warning-light-7);
+  --el-color-warning-light-8: var(--knows-color-warning-light-8);
+  --el-color-warning-light-9: var(--knows-color-warning-light-9);
+  --el-color-warning-dark-2: var(--knows-color-warning-dark-2);
+
+  --el-color-danger: var(--knows-color-danger);
+  --el-color-danger-rgb: var(--knows-color-danger-rgb);
+  --el-color-danger-light-3: var(--knows-color-danger-light-3);
+  --el-color-danger-light-5: var(--knows-color-danger-light-5);
+  --el-color-danger-light-7: var(--knows-color-danger-light-7);
+  --el-color-danger-light-8: var(--knows-color-danger-light-8);
+  --el-color-danger-light-9: var(--knows-color-danger-light-9);
+  --el-color-danger-dark-2: var(--knows-color-danger-dark-2);
+
+  --el-color-error: var(--knows-color-danger);
+  --el-color-error-rgb: var(--knows-color-danger-rgb);
+  --el-color-error-light-3: var(--knows-color-danger-light-3);
+  --el-color-error-light-5: var(--knows-color-danger-light-5);
+  --el-color-error-light-7: var(--knows-color-danger-light-7);
+  --el-color-error-light-8: var(--knows-color-danger-light-8);
+  --el-color-error-light-9: var(--knows-color-danger-light-9);
+  --el-color-error-dark-2: var(--knows-color-danger-dark-2);
+
+  --el-color-info: var(--knows-color-info);
+  --el-color-info-rgb: var(--knows-color-info-rgb);
+  --el-color-info-light-3: var(--knows-color-info-light-3);
+  --el-color-info-light-5: var(--knows-color-info-light-5);
+  --el-color-info-light-7: var(--knows-color-info-light-7);
+  --el-color-info-light-8: var(--knows-color-info-light-8);
+  --el-color-info-light-9: var(--knows-color-info-light-9);
+  --el-color-info-dark-2: var(--knows-color-info-dark-2);
+
+  --el-text-color-primary: var(--knows-text-primary);
+  --el-text-color-regular: var(--knows-text-regular);
+  --el-text-color-secondary: var(--knows-text-secondary);
+  --el-text-color-placeholder: var(--knows-text-placeholder);
+  --el-text-color-disabled: var(--knows-text-disabled);
+
+  --el-border-color: var(--knows-border);
+  --el-border-color-light: var(--knows-border-light);
+  --el-border-color-lighter: var(--knows-border-lighter);
+  --el-border-color-extra-light: var(--knows-border-extra-light);
+  --el-border-color-dark: var(--knows-border-dark);
+  --el-border-color-darker: var(--knows-border-darker);
+  --el-border-color-hover: var(--knows-border-strong);
+
+  --el-fill-color: var(--knows-fill);
+  --el-fill-color-light: var(--knows-fill-light);
+  --el-fill-color-lighter: var(--knows-fill-lighter);
+  --el-fill-color-extra-light: var(--knows-fill-extra-light);
+  --el-fill-color-dark: var(--knows-fill-dark);
+  --el-fill-color-darker: var(--knows-fill-darker);
+  --el-fill-color-blank: var(--knows-fill-blank);
+
+  --el-bg-color: var(--knows-surface);
+  --el-bg-color-page: var(--knows-surface-page);
+  --el-bg-color-overlay: var(--knows-surface);
+
+  --el-mask-color: var(--knows-mask-color);
+  --el-mask-color-extra-light: var(--knows-mask-color-extra-light);
+  --el-overlay-color: var(--knows-overlay-color);
+  --el-overlay-color-light: var(--knows-overlay-color-light);
+  --el-overlay-color-lighter: var(--knows-overlay-color-lighter);
+
+  --el-box-shadow: var(--knows-shadow-md);
+  --el-box-shadow-light: var(--knows-shadow-sm);
+  --el-box-shadow-lighter: var(--knows-shadow-xs);
+  --el-box-shadow-dark: var(--knows-shadow-lg);
+
+  --el-border-radius-base: var(--knows-control-radius);
+  --el-border-radius-small: var(--knows-radius-sm);
+  --el-border-radius-round: var(--knows-radius-pill);
+  --el-font-family: var(--knows-font-family-base);
+}

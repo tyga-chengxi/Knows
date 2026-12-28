@@ -1,0 +1,162 @@
+/* ==========================================================================
+ * Knows 共享版式与基础组件样式（仅 Web 专用）
+ * 独立前缀：knows-ui-* / knows-page* / knows-layer*；不复用旧登录页卡类；
+ * 仅消费 var(--knows-*) 静态 Token，不写覆盖关键字；P0 无既有 DOM 匹配。
+ * ========================================================================== */
+
+/* ----- 双壳层页面基础 ----- */
+.knows-page { width: 100%; max-width: var(--knows-content-max-width); margin: 0 auto; color: var(--knows-text-primary); font-family: var(--knows-font-family-base); font-size: var(--knows-font-base); line-height: var(--knows-line-height); }
+.knows-page--chat { display: flex; flex-direction: column; height: 100%; min-height: 0; max-width: none; }
+.knows-consumer-shell .app-container.knows-page { padding: 0; max-width: none; margin: 0; }
+.knows-consumer-shell .knows-main.is-immersive {
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  height: calc(100vh - var(--knows-topbar-h)); height: calc(100dvh - var(--knows-topbar-h));
+}
+.knows-consumer-shell .knows-main.is-immersive .knows-main-inner {
+  display: flex; flex: 1; flex-direction: column; min-height: 0; width: 100%; max-width: none; padding: 0;
+}
+
+/* ----- 焦点环、触控、图标与动效 ----- */
+.knows-focus-ring:focus-visible,
+.knows-theme-v2 :where(a, button, input, textarea, select, [tabindex]):focus-visible,
+.knows-layer :where(a, button, input, textarea, select, [tabindex]):focus-visible,
+.knows-ui-button.el-button:focus-visible,
+.knows-ui-chip:focus-visible {
+  outline: var(--knows-focus-ring-width) solid var(--knows-color-primary);
+  outline-offset: var(--knows-focus-ring-offset);
+  box-shadow: 0 0 0 4px var(--knows-focus-ring);
+}
+.knows-touch-target { min-width: var(--knows-touch-min); min-height: var(--knows-touch-min); }
+.knows-icon { display: inline-block; flex: none; vertical-align: -0.15em; overflow: visible; }
+.knows-spin { animation: knows-spin 0.9s linear infinite; }
+@keyframes knows-spin { to { transform: rotate(360deg); } }
+
+/* ----- 浮层基础（C 端浅色变量由 element-bridge.css 提供） ----- */
+.knows-layer { color-scheme: light; }
+.knows-layer.el-popper, .knows-layer.el-select__popper, .knows-layer.el-dropdown__popper, .knows-layer.el-picker__popper {
+  border-radius: var(--knows-radius-md); border-color: var(--knows-border-lighter); box-shadow: var(--knows-shadow-md);
+}
+.knows-admin-layer.el-popper, .knows-admin-layer.el-select__popper, .knows-admin-layer.el-dropdown__popper, .knows-admin-layer.el-picker__popper {
+  border-radius: var(--knows-radius-md); border-color: var(--el-border-color-lighter); box-shadow: var(--el-box-shadow-light);
+}
+.knows-layer.el-dialog, .knows-layer.el-drawer, .knows-layer.el-message-box, .knows-layer.el-message,
+.knows-admin-layer.el-dialog, .knows-admin-layer.el-drawer, .knows-admin-layer.el-message-box, .knows-admin-layer.el-message {
+  border-radius: var(--knows-radius-lg);
+}
+.knows-layer-overlay { background-color: var(--knows-overlay-color); }
+.knows-admin-layer-overlay { background-color: var(--el-overlay-color-lighter); }
+
+/* ----- KnowsButton（el-button 薄封装，sm/md/lg = 32/40/48） ----- */
+.el-button.knows-ui-button {
+  --knows-button-h: var(--knows-control-h-md); height: var(--knows-button-h); padding: 0 var(--knows-space-5);
+  border-radius: var(--knows-control-radius); font-family: var(--knows-font-family-base);
+  font-size: var(--knows-font-base); font-weight: var(--knows-font-weight-medium);
+  transition: color var(--knows-duration-base) var(--knows-ease-standard), background-color var(--knows-duration-base) var(--knows-ease-standard),
+    border-color var(--knows-duration-base) var(--knows-ease-standard), box-shadow var(--knows-duration-base) var(--knows-ease-standard);
+}
+.el-button.knows-ui-button--sm { --knows-button-h: var(--knows-control-h-sm); padding: 0 var(--knows-space-3); font-size: var(--knows-font-sm); }
+.el-button.knows-ui-button--md { --knows-button-h: var(--knows-control-h-md); }
+.el-button.knows-ui-button--lg { --knows-button-h: var(--knows-control-h-lg); padding: 0 var(--knows-space-6); font-size: var(--knows-font-md); }
+.el-button.knows-ui-button .knows-icon { vertical-align: middle; }
+
+/* ----- KnowsCard（.knows-ui-card，独立新前缀） ----- */
+.knows-ui-card {
+  display: flex; flex-direction: column; gap: var(--knows-space-3); min-width: 0;
+  padding: var(--knows-ui-card-pad, var(--knows-space-5)); color: var(--knows-text-primary);
+  background: var(--knows-surface); border: 1px solid var(--knows-border-subtle);
+  border-radius: var(--knows-radius-lg); box-shadow: none;
+  transition: border-color var(--knows-duration-base) var(--knows-ease-standard), box-shadow var(--knows-duration-base) var(--knows-ease-standard);
+}
+.knows-ui-card--pad-none { --knows-ui-card-pad: var(--knows-space-0); }
+.knows-ui-card--pad-sm { --knows-ui-card-pad: var(--knows-space-3); }
+.knows-ui-card--pad-md { --knows-ui-card-pad: var(--knows-space-5); }
+.knows-ui-card--pad-lg { --knows-ui-card-pad: var(--knows-space-6); }
+.knows-ui-card.is-interactive { cursor: pointer; }
+.knows-ui-card.is-interactive:hover { border-color: var(--knows-border-strong); box-shadow: var(--knows-shadow-sm); }
+.knows-ui-card__header, .knows-ui-card__body, .knows-ui-card__footer { min-width: 0; }
+
+/* ----- KnowsChip（状态/筛选胶囊） ----- */
+.knows-ui-chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--knows-space-1); max-width: 100%;
+  height: 30px; padding: 0 var(--knows-space-3); color: var(--knows-text-regular);
+  font-family: var(--knows-font-family-base); font-size: var(--knows-font-sm); font-weight: var(--knows-font-weight-medium);
+  line-height: 1.2; white-space: nowrap; vertical-align: middle; background: var(--knows-surface-muted);
+  border: 1px solid var(--knows-border); border-radius: var(--knows-radius-pill);
+}
+.knows-ui-chip--sm { height: 24px; padding: 0 var(--knows-space-2); font-size: var(--knows-font-xs); }
+.knows-ui-chip--md { height: 30px; padding: 0 var(--knows-space-3); font-size: var(--knows-font-sm); }
+.knows-ui-chip--primary { color: var(--knows-color-primary); background: var(--knows-color-primary-soft); border-color: var(--knows-color-primary-border); }
+.knows-ui-chip--success { color: var(--knows-color-success-ink); background: var(--knows-color-success-soft); border-color: var(--knows-color-success-border); }
+.knows-ui-chip--warning, .knows-ui-chip--accent { color: var(--knows-color-accent-ink); background: var(--knows-color-accent-soft); border-color: var(--knows-color-accent-border); }
+.knows-ui-chip--danger { color: var(--knows-color-danger-ink); background: var(--knows-color-danger-soft); border-color: var(--knows-color-danger-border); }
+.knows-ui-chip--info { color: var(--knows-color-info-ink); background: var(--knows-color-info-soft); border-color: var(--knows-color-info-border); }
+.knows-ui-chip--neutral { color: var(--knows-text-secondary); background: var(--knows-surface-muted); border-color: var(--knows-border); }
+button.knows-ui-chip {
+  cursor: pointer; appearance: none;
+  transition: border-color var(--knows-duration-base) var(--knows-ease-standard), background-color var(--knows-duration-base) var(--knows-ease-standard);
+}
+button.knows-ui-chip:hover { border-color: var(--knows-border-strong); }
+
+/* ----- KnowsEmpty ----- */
+.knows-ui-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--knows-space-2); padding: var(--knows-space-10) var(--knows-space-4); color: var(--knows-text-secondary); text-align: center; }
+.knows-ui-empty__icon { margin-bottom: var(--knows-space-1); color: var(--knows-text-tertiary); }
+.knows-ui-empty__title { margin: 0; color: var(--knows-text-primary); font-size: var(--knows-font-md); font-weight: var(--knows-font-weight-semibold); }
+.knows-ui-empty__desc { max-width: 460px; margin: 0; color: var(--knows-text-secondary); font-size: var(--knows-font-sm); line-height: var(--knows-line-height-relaxed); }
+.knows-ui-empty__extra { font-size: var(--knows-font-sm); }
+.knows-ui-empty__action { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--knows-space-2); margin-top: var(--knows-space-2); }
+
+/* ----- KnowsPageHeader ----- */
+.knows-ui-page-header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--knows-space-4);
+  padding-bottom: var(--knows-space-5); margin-bottom: var(--knows-space-5); border-bottom: 1px solid var(--knows-border-subtle);
+}
+.knows-ui-page-header__main { flex: 1; min-width: 0; }
+.knows-ui-page-header__title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--knows-space-3); }
+.knows-ui-page-header__title { margin: 0; color: var(--knows-text-primary); font-size: var(--knows-font-xl); font-weight: var(--knows-font-weight-semibold); line-height: 1.3; }
+.knows-ui-page-header__desc { margin: var(--knows-space-1) 0 0; color: var(--knows-text-secondary); font-size: var(--knows-font-sm); line-height: 1.6; }
+.knows-ui-page-header__content { margin-top: var(--knows-space-3); }
+.knows-ui-page-header__actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--knows-space-2); }
+
+/* ----- KnowsSectionTitle ----- */
+.knows-ui-section-title { display: flex; align-items: center; justify-content: space-between; gap: var(--knows-space-3); margin-bottom: var(--knows-space-3); }
+.knows-ui-section-title__left { display: flex; align-items: baseline; gap: var(--knows-space-2); min-width: 0; }
+.knows-ui-section-title__heading { margin: 0; color: var(--knows-text-primary); font-weight: var(--knows-font-weight-semibold); line-height: 1.35; }
+.knows-ui-section-title--18 .knows-ui-section-title__heading { font-size: var(--knows-font-lg); }
+.knows-ui-section-title--16 .knows-ui-section-title__heading { font-size: var(--knows-font-md); }
+.knows-ui-section-title__count {
+  display: inline-flex; align-items: center; padding: 1px var(--knows-space-2); color: var(--knows-text-secondary);
+  font-size: var(--knows-font-xs); font-variant-numeric: tabular-nums; background: var(--knows-surface-soft); border-radius: var(--knows-radius-pill);
+}
+.knows-ui-section-title__default { color: var(--knows-text-secondary); font-size: var(--knows-font-sm); }
+.knows-ui-section-title__extra { display: flex; flex: none; align-items: center; gap: var(--knows-space-2); }
+
+/* ----- 共享版式工具（供 P2–P5 消费，P0 不启用） ----- */
+.knows-ui-filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--knows-space-3); padding: var(--knows-space-4); background: var(--knows-surface); border: 1px solid var(--knows-border-subtle); border-radius: var(--knows-radius-lg); }
+.knows-ui-table-shell { overflow: hidden; background: var(--knows-surface); border: 1px solid var(--knows-border-subtle); border-radius: var(--knows-radius-lg); }
+.knows-ui-table-shell .el-table {
+  --el-table-header-bg-color: var(--knows-surface-subtle); --el-table-row-hover-bg-color: var(--knows-surface-muted);
+  --el-table-border-color: var(--knows-border-subtle); --el-table-text-color: var(--knows-text-regular);
+  --el-table-header-text-color: var(--knows-text-secondary); border-radius: var(--knows-radius-lg);
+}
+.knows-ui-underline-tabs { --el-tabs-header-height: 40px; }
+.knows-ui-underline-tabs .el-tabs__nav-wrap::after { background-color: var(--knows-border-subtle); }
+.knows-ui-underline-tabs .el-tabs__item { color: var(--knows-text-secondary); font-size: var(--knows-font-base); }
+.knows-ui-underline-tabs .el-tabs__item.is-active { color: var(--knows-color-primary); font-weight: var(--knows-font-weight-semibold); }
+.knows-ui-underline-tabs .el-tabs__active-bar { background-color: var(--knows-color-primary); }
+
+/* ----- 移动端触控热区 ----- */
+@media (max-width: 767px) {
+  .knows-touch-target-mobile { min-width: var(--knows-touch-min); min-height: var(--knows-touch-min); }
+  .el-button.knows-ui-button { height: auto; min-width: var(--knows-touch-min); min-height: var(--knows-touch-min); }
+  button.knows-ui-chip { height: auto; min-width: var(--knows-touch-min); min-height: var(--knows-touch-min); padding-right: var(--knows-space-3); padding-left: var(--knows-space-3); }
+  .knows-ui-page-header { flex-direction: column; gap: var(--knows-space-3); }
+  .knows-ui-page-header__title { font-size: var(--knows-font-lg); }
+  .knows-ui-page-header__actions { width: 100%; }
+}
+
+/* ----- 减少动效偏好 ----- */
+@media (prefers-reduced-motion: reduce) {
+  .knows-ui-card, .knows-ui-button, .knows-ui-chip, .knows-layer, .knows-layer-overlay, .knows-spin {
+    transition-duration: 0.01ms; animation-duration: 0.01ms; animation-iteration-count: 1;
+  }
+}

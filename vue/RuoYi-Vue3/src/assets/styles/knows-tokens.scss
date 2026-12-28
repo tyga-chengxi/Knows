@@ -1,3 +1,7 @@
+// 【P0 兼容入口】旧版 Knows C 端 Design Tokens（仅服务 ConsumerLayout / ConsumerLogin）
+// P0 保持下列旧变量与 .knows-card 规则原样，确保旧页面零视觉变化；P1 迁移完两处消费者后删除本文件。
+// 新设计底座见 assets/styles/knows/tokens.css（已由 main.js 全局引入，旧页面尚未挂载主题类）。
+
 // Knows C 端消费级 Design Tokens（严格限定在 .knows-consumer-shell 作用域内）
 // 颜色沿用 Element Plus 主题变量（--el-color-primary 等），避免与管理后台全局样式冲突
 
