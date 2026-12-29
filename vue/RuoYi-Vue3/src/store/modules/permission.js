@@ -146,6 +146,10 @@ export const loadView = (view) => {
       res = () => modules[path]()
     }
   }
+  if (!res) {
+    // 菜单 component 配错时路由仍会注册但视图为空，构建期不报错；此处显式告警便于排查白屏
+    console.warn(`[permission] 未找到动态路由视图组件: views/${view}.vue（请检查 sys_menu.component 配置）`)
+  }
   return res
 }
 

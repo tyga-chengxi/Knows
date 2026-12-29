@@ -10,6 +10,7 @@ import { checkDocLinks, REQUIRED_RULE_FILES } from '../check-doc-links.mjs';
 import { checkAgentsSize, AGENTS_MAX_BYTES } from '../check-agents-size.mjs';
 import { checkQuarantine } from '../check-quarantine.mjs';
 import { checkRbacConsistency } from '../check-rbac-consistency.mjs';
+import { checkPermsParity } from '../check-perms-parity.mjs';
 import { generateContracts } from '../generate-contracts.mjs';
 import { checkContractsDrift } from '../check-contracts-drift.mjs';
 
@@ -471,6 +472,85 @@ describe('7. check-contracts-drift 守卫正反例', () => {
       assert.ok(res.issues.some((i) => i.includes('packages/frontend-contracts/errors.js') && i.includes('漂移')));
       assert.ok(res.issues.some((i) => i.includes('UNREGISTERED_GHOST')));
       assert.ok(res.issues.some((i) => i.includes('extra')));
+    });
+  });
+});
+
+describe('8. check-perms-parity 守卫正反例', () => {
+  it('正例：SQL 定义、后端 @PreAuthorize 与前端权限引用三层一致时通过', () => {
+    withTempDir((dir) => {
+      writeRel(
+        dir,
+        'ruoyi-backend/sql/knows_demo.sql',
+        "insert into sys_menu(menu_id, menu_name, perms) values (1, '演示', 'knows:demo:list');\n"
+      );
+      writeRel(
+        dir,
+        'ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/controller/KnowsDemoController.java',
+        [
+          'package com.ruoyi.knows.controller;',
+          'public class KnowsDemoController {',
+          '  @PreAuthorize("@ss.hasPermi(\'knows:demo:list\')")',
+          '  @GetMapping("/list")',
+          '  public Object list() { return null; }',
+          '}',
+        ].join('\n')
+      );
+      writeRel(
+        dir,
+        'vue/RuoYi-Vue3/src/views/knows/demo/index.vue',
+        '<template><el-button v-hasPermi="[\'knows:demo:list\']">查询</el-button></template>\n'
+      );
+      writeRel(
+        dir,
+        'vue/RuoYi-Vue3/src/router/index.js',
+        "export const dynamicRoutes = [{ path: '/knows/demo', permissions: ['knows:demo:list'] }];\n"
+      );
+      const res = checkPermsParity({ rootDir: dir });
+      assert.equal(res.ok, true, JSON.stringify(res.issues));
+      assert.equal(res.sqlPermCount, 1);
+      assert.equal(res.backendPermCount, 1);
+      assert.equal(res.frontendPermRefCount, 2);
+    });
+  });
+
+  it('反例：拦截后端/SQL 缺失、前端无后端校验与 SQL 权限无后端引用', () => {
+    withTempDir((dir) => {
+      writeRel(
+        dir,
+        'ruoyi-backend/sql/knows_demo.sql',
+        [
+          "insert into sys_menu(menu_id, menu_name, perms) values (1, '演示', 'knows:demo:list');",
+          "insert into sys_menu(menu_id, menu_name, perms) values (2, '孤儿', 'knows:orphan:menu');",
+          "insert into sys_menu(menu_id, menu_name, perms) values (3, '幽灵前端', 'knows:ghost:fe');",
+        ].join('\n')
+      );
+      writeRel(
+        dir,
+        'ruoyi-backend/ruoyi-admin/src/main/java/com/ruoyi/knows/controller/KnowsDemoController.java',
+        [
+          'package com.ruoyi.knows.controller;',
+          'public class KnowsDemoController {',
+          '  @PreAuthorize("@ss.hasPermi(\'knows:demo:list\')")',
+          '  @GetMapping("/list")',
+          '  public Object list() { return null; }',
+          '  @PreAuthorize("@ss.hasPermi(\'knows:ghost:backend\')")',
+          '  @GetMapping("/ghost")',
+          '  public Object ghost() { return null; }',
+          '}',
+        ].join('\n')
+      );
+      writeRel(
+        dir,
+        'vue/RuoYi-Vue3/src/views/knows/demo/index.vue',
+        '<template><el-button v-hasPermi="[\'knows:ghost:vue\', \'knows:ghost:fe\']">按钮</el-button></template>\n'
+      );
+      const res = checkPermsParity({ rootDir: dir });
+      assert.equal(res.ok, false);
+      assert.ok(res.issues.some((i) => i.includes('knows:ghost:backend') && i.includes('未在 SQL 中定义')));
+      assert.ok(res.issues.some((i) => i.includes('knows:ghost:vue') && i.includes('未在 SQL 中定义')));
+      assert.ok(res.issues.some((i) => i.includes('knows:ghost:fe') && i.includes('缺少后端 @PreAuthorize')));
+      assert.ok(res.issues.some((i) => i.includes('knows:orphan:menu') && i.includes('未在后端 @PreAuthorize')));
     });
   });
 });

@@ -6,6 +6,7 @@ import { checkDocLinks, MAX_PENDING_OBSERVATIONS } from './check-doc-links.mjs';
 import { checkAgentsSize } from './check-agents-size.mjs';
 import { checkQuarantine, MAX_QUARANTINE_COUNT } from './check-quarantine.mjs';
 import { checkRbacConsistency } from './check-rbac-consistency.mjs';
+import { checkPermsParity } from './check-perms-parity.mjs';
 import { checkContractsDrift } from './check-contracts-drift.mjs';
 
 export function runAllGuards({ rootDir = process.cwd() } = {}) {
@@ -41,6 +42,12 @@ export function runAllGuards({ rootDir = process.cwd() } = {}) {
       run: () => checkRbacConsistency({ rootDir }),
       summary: (r) =>
         `控制器 ${r.controllerCount} 个 / 映射方法 ${r.mappingMethodCount} 个，SQL 权限 ${r.sqlPermCount} 项，组件 ${r.sqlComponentCount} 个`,
+    },
+    {
+      name: 'check-perms-parity',
+      run: () => checkPermsParity({ rootDir }),
+      summary: (r) =>
+        `SQL 权限 ${r.sqlPermCount} 项 / 后端引用 ${r.backendPermRefCount} 处 / 前端引用 ${r.frontendPermRefCount} 处`,
     },
     {
       name: 'check-contracts-drift',

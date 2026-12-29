@@ -88,9 +88,10 @@ export TOKEN_SECRET=<随机32位字符串>
 13. **`ruoyi-backend/sql/knows_m2_rag_qdrant_20261226.sql`** — M2 Qdrant 异步 RAG 引擎与离线评测门禁增量：新建 `knows_knowledge_document`、`knows_knowledge_chunk`（含 `ngram` FULLTEXT 索引）与 `knows_rag_collection_state`，扩展 `knows_rag_eval_case`/`knows_rag_eval_report` 支持四类用例与全量指标，新增 `knows:rag:reconcile` 权限点（仅 role 1/3）并将存量 `knows_knowledge` 幂等映射待重建（幂等，**待人工验证**）
 14. **`ruoyi-backend/sql/knows_m3_auth_session_20261226.sql`** — M3 多端统一账号与服务端会话撤销增量：新建 `knows_account`、`knows_external_identity`、`knows_auth_session`、`knows_sms_code_log` 四表，并按 `insert ignore` 幂等回填存量 `sys_user.phonenumber`（幂等，**待人工验证**）
 15. **`ruoyi-backend/sql/knows_m3_admin_menu_20261226.sql`** — M3 管理后台 AI 成本与用量菜单增量：在 Knows 目录(2000)下幂等注册菜单「AI 成本与用量」（`component='knows/usage/index'`、`perms='knows:ai:usage:list'`），仅授权 role 1/3（严格排除 role 4/5，执行后需重新登录，**待人工验证**）
+16. **`ruoyi-backend/sql/knows_role_menu_fix_20261225.sql`** — 角色菜单修复增量：幂等补齐只读访客（role 4）知识库只读 + 会话复盘只读菜单授权（与 7 号脚本目标一致、`insert ignore` 去重），附 role 3 标签权限种子（可选注释段，按需人工启用，**待人工验证**）
 
 > 增量脚本均幂等（建表 `if not exists`、补列判存在、字典/菜单按业务键守卫、授权与配额 `insert ignore`）。执行后需**重新登录**才会有新菜单；配额配置缓存 60 秒，需立即生效可重启后端。
-> 角色说明：`role 1` admin（全通）· `role 3` 知识库运营管理员（全部菜单）· `role 4` 只读访客（知识库浏览 + 会话复盘只读，由 7 号脚本授权）· `role 5` 普通求职用户（开始面试 + 会话复盘 + 简历分析 + 投递日志 + 我的周报，受配额限制：ASR/AI 对话日 100/月 3000，简历分析日 20/月 300，由 8 号脚本补齐）。
+> 角色说明：`role 1` admin（全通）· `role 3` 知识库运营管理员（全部菜单）· `role 4` 只读访客（知识库浏览 + 会话复盘只读，由 7/16 号脚本授权）· `role 5` 普通求职用户（开始面试 + 会话复盘 + 简历分析 + 投递日志 + 我的周报，受配额限制：ASR/AI 对话日 100/月 3000，简历分析日 20/月 300，由 8 号脚本补齐）。
 
 ---
 

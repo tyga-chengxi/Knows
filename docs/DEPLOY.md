@@ -88,6 +88,7 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑬ | `sql/knows_m2_rag_qdrant_20261226.sql` | **M2 Qdrant 异步 RAG 与评测门禁**：新建 `knows_knowledge_document`/`knows_knowledge_chunk`（含 `ngram` FULLTEXT）/`knows_rag_collection_state`，扩展评测集/报表列、追加越权/无答案/闲聊样本与 `knows:rag:reconcile` 权限（仅 role 1/3），并幂等映射存量 `knows_knowledge` 待异步重建 | 幂等，前置 ①⑤⑩；执行后 role 1/3 需重新登录；**待人工验证** |
 | ⑭ | `sql/knows_m3_auth_session_20261226.sql` | **M3 多端统一账号与服务端会话**：新建 `knows_account`、`knows_external_identity`、`knows_auth_session`、`knows_sms_code_log`，并幂等回填存量 `sys_user.phonenumber` | 幂等（`create table if not exists` + `insert ignore`），前置 ①；**待人工验证** |
 | ⑮ | `sql/knows_m3_admin_menu_20261226.sql` | **M3 管理后台 AI 成本与用量菜单**：在 Knows 目录(2000)下幂等注册 `knows/usage/index`（`perms='knows:ai:usage:list'`），仅授权 role 1/3 | 幂等，前置 ①⑪；执行后 role 1/3 需重新登录；**待人工验证** |
+| ⑯ | `sql/knows_role_menu_fix_20261225.sql` | **角色菜单修复**：幂等补齐只读访客（role 4）知识库只读（`list`/`query`）+ 会话复盘只读（`list`）菜单授权，与 ⑦ 目标一致且 `insert ignore` 去重；附 role 3 标签权限种子（可选注释段，按需人工启用） | 幂等（`insert ignore`），前置 ①⑦；执行后 role 4 需重新登录生效；**待人工验证** |
 
 ### 2.0 新增配置项（application.yml）
 
@@ -137,6 +138,7 @@ PowerShell：`$env:DASHSCOPE_API_KEY="sk-xxx"`；Linux：`export DASHSCOPE_API_K
 | ⑬ `knows_m2_rag_qdrant_20261226.sql` | ①⑤⑩ | 新建文档/切片/集合状态三表、扩展评测表与样本、`knows:rag:reconcile` 权限与存量映射（**待人工验证**） |
 | ⑭ `knows_m3_auth_session_20261226.sql` | ① | 新建多端统一账号、外部身份绑定、服务端会话与短信审计 4 表并回填存量手机号（**待人工验证**） |
 | ⑮ `knows_m3_admin_menu_20261226.sql` | ①⑪ | 注册管理后台「AI 成本与用量」菜单（`knows/usage/index`）并仅授权 role 1/3（**待人工验证**） |
+| ⑯ `knows_role_menu_fix_20261225.sql` | ①⑦ | 幂等补齐 role 4 知识库/会话复盘只读菜单授权（与 ⑦ 目标一致），附 role 3 标签种子注释段（**待人工验证**） |
 
 > ⚠️ **最常见的失败**：先跑了 ⑥ 而没跑 ④ → `execute st` 报 `Table 'knows.knows_job_application' doesn't exist`。
 > 为什么前两句 `set`/`prepare` 显示成功？因为它们只构造、编译语句，**不碰表**；而且我原来的守卫只检查「列是否存在」——
