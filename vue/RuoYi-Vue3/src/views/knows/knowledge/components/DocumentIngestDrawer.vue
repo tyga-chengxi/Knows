@@ -4,9 +4,11 @@
     title="知识文档异步入库状态"
     size="min(940px, 94vw)"
     destroy-on-close
+    class="knows-admin-layer"
+    modal-class="knows-admin-layer-overlay"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="ingest-drawer">
+    <div class="ingest-drawer knows-ui-admin-table">
       <div class="ingest-toolbar">
         <el-input
           v-model="query.title"
@@ -15,22 +17,22 @@
           style="width: 200px"
           @keyup.enter="handleQuery"
         />
-        <el-select v-model="query.status" placeholder="入库状态" clearable style="width: 140px" @change="handleQuery">
+        <el-select v-model="query.status" placeholder="入库状态" clearable popper-class="knows-admin-layer" style="width: 140px" @change="handleQuery">
           <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
-        <el-button type="primary" icon="Search" :loading="loading" @click="handleQuery">查询</el-button>
-        <el-button icon="Refresh" :loading="loading" @click="loadDocuments">刷新</el-button>
-        <el-button
+        <KnowsButton type="primary" icon="search" :loading="loading" @click="handleQuery">查询</KnowsButton>
+        <KnowsButton icon="refresh" :loading="loading" @click="loadDocuments">刷新</KnowsButton>
+        <KnowsButton
           type="warning"
           plain
-          icon="Connection"
+          icon="check-circle"
           class="reconcile-btn"
           :loading="reconciling"
           v-hasPermi="['knows:rag:reconcile']"
           @click="handleReconcile"
         >
           执行向量对账
-        </el-button>
+        </KnowsButton>
       </div>
 
       <el-alert
@@ -44,7 +46,7 @@
         @close="reconcileReport = null"
       />
 
-      <el-table v-loading="loading" :data="docList" border stripe empty-text="暂无知识文档入库记录">
+      <el-table v-loading="loading" :data="docList" empty-text="暂无知识文档入库记录">
         <el-table-column label="文档ID" prop="docId" width="84" align="center" />
         <el-table-column label="文档标题" prop="title" min-width="170" show-overflow-tooltip />
         <el-table-column label="类型" prop="sourceFileType" width="76" align="center">
@@ -52,7 +54,7 @@
         </el-table-column>
         <el-table-column label="状态" prop="status" width="112" align="center">
           <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+            <KnowsChip :tone="statusTone(row.status)" size="sm">{{ statusLabel(row.status) }}</KnowsChip>
           </template>
         </el-table-column>
         <el-table-column label="版本 / 切片" width="106" align="center">
@@ -71,16 +73,16 @@
         </el-table-column>
         <el-table-column label="操作" width="104" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button
-              link
-              type="primary"
+            <KnowsButton
+              type="text"
+              size="sm"
               :loading="retryingId === row.docId"
               :disabled="row.status === 'PROCESSING' || row.status === 'DELETED'"
               v-hasPermi="['knows:knowledge:edit']"
               @click="handleRetry(row)"
             >
               重试入库
-            </el-button>
+            </KnowsButton>
           </template>
         </el-table-column>
       </el-table>
@@ -100,10 +102,12 @@
 </template>
 
 <script setup name="DocumentIngestDrawer">
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { getErrorMessage } from '@knows/contracts/errors'
 import { listKnowledgeDocuments, retryKnowledgeDocument, reconcileRagIndex } from '@/api/knows/usage'
 import { parseTime } from '@/utils/ruoyi'
+import KnowsButton from '@/components/KnowsUI/KnowsButton.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import { knowsConfirm, knowsMessage, KNOWS_ADMIN_LAYER } from '@/knows-core/feedback'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false }
@@ -142,11 +146,11 @@ function statusLabel(status) {
   return statusOptions.find((item) => item.value === status)?.label || status || '-'
 }
 
-function statusTagType(status) {
+function statusTone(status) {
   if (status === 'READY') return 'success'
   if (status === 'PROCESSING') return 'warning'
   if (status === 'FAILED') return 'danger'
-  return 'info'
+  return 'neutral'
 }
 
 async function loadDocuments() {
@@ -161,7 +165,7 @@ async function loadDocuments() {
     docList.value = res?.rows || res?.data?.records || []
     total.value = Number(res?.total ?? res?.data?.total ?? docList.value.length)
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '查询文档入库状态失败'))
+    knowsMessage({ type: 'error', message: getErrorMessage(err?.code, err?.message || '查询文档入库状态失败') }, KNOWS_ADMIN_LAYER)
   } finally {
     loading.value = false
   }
@@ -176,10 +180,10 @@ async function handleRetry(row) {
   retryingId.value = row.docId
   try {
     await retryKnowledgeDocument(row.docId)
-    ElMessage.success(`已重新提交文档 #${row.docId} 入库任务`)
+    knowsMessage({ type: 'success', message: `已重新提交文档 #${row.docId} 入库任务` }, KNOWS_ADMIN_LAYER)
     await loadDocuments()
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '重试入库失败'))
+    knowsMessage({ type: 'error', message: getErrorMessage(err?.code, err?.message || '重试入库失败') }, KNOWS_ADMIN_LAYER)
   } finally {
     retryingId.value = null
   }
@@ -187,7 +191,7 @@ async function handleRetry(row) {
 
 async function handleReconcile() {
   try {
-    await ElMessageBox.confirm('将比对 MySQL 就绪切片与 Qdrant 向量点，清理孤儿点并补投缺失文档，确认执行？', '向量对账', { type: 'warning' })
+    await knowsConfirm('将比对 MySQL 就绪切片与 Qdrant 向量点，清理孤儿点并补投缺失文档，确认执行？', '向量对账', { type: 'warning' }, KNOWS_ADMIN_LAYER)
   } catch {
     return
   }
@@ -195,10 +199,10 @@ async function handleReconcile() {
   try {
     const res = await reconcileRagIndex()
     reconcileReport.value = res?.data ?? res
-    ElMessage.success('向量对账已执行完成')
+    knowsMessage({ type: 'success', message: '向量对账已执行完成' }, KNOWS_ADMIN_LAYER)
     await loadDocuments()
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '向量对账执行失败'))
+    knowsMessage({ type: 'error', message: getErrorMessage(err?.code, err?.message || '向量对账执行失败') }, KNOWS_ADMIN_LAYER)
   } finally {
     reconciling.value = false
   }

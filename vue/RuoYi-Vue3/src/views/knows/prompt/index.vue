@@ -1,11 +1,14 @@
 <template>
-  <div class="app-container">
+  <div class="app-container knows-page knows-admin-surface prompt-page">
+    <KnowsPageHeader title="提示词模板" />
+    <KnowsCard padding="md" class="knows-ui-admin-table">
     <el-form :inline="true">
       <el-form-item label="选择职业">
         <el-select
           v-model="selectedCareerId"
           placeholder="请选择职业"
           clearable
+          popper-class="knows-admin-layer"
           style="width: 240px"
           filterable
           @change="handleCareerChange"
@@ -14,11 +17,11 @@
         </el-select>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" plain icon="Plus" :disabled="!selectedCareerId" @click="handleAdd" v-hasPermi="['knows:prompt:add']">新增模板</el-button>
+        <KnowsButton type="primary" plain icon="plus" :disabled="!selectedCareerId" @click="handleAdd" v-hasPermi="['knows:prompt:add']">新增模板</KnowsButton>
       </el-form-item>
       <el-form-item>
         <el-tooltip content="每个职业可配置 1~5 五个难度等级的独立系统提示词，支持内置变量 {careerName} {difficultyLevel} {pressureMode} {followupFrequency} {interviewerName}" placement="top">
-          <el-icon color="#909399" style="margin-top: 10px"><QuestionFilled /></el-icon>
+          <KnowsIcon name="info" :size="16" class="prompt-hint-icon" />
         </el-tooltip>
       </el-form-item>
     </el-form>
@@ -30,7 +33,7 @@
     >
       <el-table-column label="难度" prop="difficultyLevel" width="110" align="center">
         <template #default="scope">
-          <el-tag :type="difficultyType(scope.row.difficultyLevel)">Lv.{{ scope.row.difficultyLevel }}</el-tag>
+          <KnowsChip size="sm" :tone="difficultyTone(scope.row.difficultyLevel)">Lv.{{ scope.row.difficultyLevel }}</KnowsChip>
         </template>
       </el-table-column>
       <el-table-column label="系统提示词" min-width="320">
@@ -53,21 +56,22 @@
       <el-table-column label="操作" align="center" width="160" class-name="small-padding fixed-width">
         <template #default="scope">
           <el-tooltip content="修改" placement="top">
-            <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['knows:prompt:edit']" />
+            <KnowsButton type="text" size="sm" icon="edit" aria-label="修改" @click="handleUpdate(scope.row)" v-hasPermi="['knows:prompt:edit']" />
           </el-tooltip>
           <el-tooltip content="删除" placement="top">
-            <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['knows:prompt:remove']" />
+            <KnowsButton type="text" size="sm" icon="trash" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['knows:prompt:remove']" />
           </el-tooltip>
         </template>
       </el-table-column>
     </el-table>
+    </KnowsCard>
 
-    <el-dialog :title="title" v-model="open" width="720px" append-to-body>
+    <el-dialog :title="title" v-model="open" width="720px" append-to-body class="knows-admin-layer" modal-class="knows-admin-layer-overlay">
       <el-form ref="promptRef" :model="form" :rules="rules" label-width="100px">
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="难度等级" prop="difficultyLevel">
-              <el-select v-model="form.difficultyLevel" placeholder="1~5" style="width: 100%">
+              <el-select v-model="form.difficultyLevel" placeholder="1~5" popper-class="knows-admin-layer" style="width: 100%">
                 <el-option v-for="n in 5" :key="n" :label="'Lv.' + n" :value="n" />
               </el-select>
             </el-form-item>
@@ -104,6 +108,12 @@
 <script setup name="KnowsPrompt">
 import { listPromptByCareer, getPrompt, addPrompt, updatePrompt, delPrompt } from "@/api/knows/prompt"
 import { listAvailableCareers } from "@/api/knows/career"
+import KnowsPageHeader from '@/components/KnowsUI/KnowsPageHeader.vue'
+import KnowsCard from '@/components/KnowsUI/KnowsCard.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import KnowsButton from '@/components/KnowsUI/KnowsButton.vue'
+import KnowsIcon from '@/components/KnowsIcon/index.vue'
+import { knowsConfirm, knowsMessage, KNOWS_ADMIN_LAYER } from '@/knows-core/feedback'
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = useDict("sys_normal_disable")
@@ -153,19 +163,19 @@ function getTemplates() {
   })
 }
 
-/** 难度标签配色 */
-function difficultyType(level) {
-  const map = { 1: "info", 2: "primary", 3: "warning", 4: "danger", 5: "danger" }
-  return map[level] || "info"
+/** 难度标签配色（语义 tone，琥珀文字用 ink 保证对比度） */
+function difficultyTone(level) {
+  const map = { 1: "neutral", 2: "primary", 3: "warning", 4: "danger", 5: "danger" }
+  return map[level] || "neutral"
 }
 
 /** 启禁切换 */
 function handleStatusChange(row) {
   const text = row.status === "0" ? "启用" : "停用"
-  proxy.$modal.confirm('确认要"' + text + '" Lv.' + row.difficultyLevel + ' 模板吗？').then(function () {
+  knowsConfirm('确认要"' + text + '" Lv.' + row.difficultyLevel + ' 模板吗？', '', {}, KNOWS_ADMIN_LAYER).then(function () {
     return updatePrompt({ templateId: row.templateId, status: row.status })
   }).then(() => {
-    proxy.$modal.msgSuccess(text + "成功")
+    knowsMessage({ message: text + "成功", type: "success" }, KNOWS_ADMIN_LAYER)
   }).catch(function () {
     row.status = row.status === "0" ? "1" : "0"
   })
@@ -208,7 +218,7 @@ function submitForm() {
       const request = form.value.templateId != undefined
         ? updatePrompt(form.value) : addPrompt(form.value)
       request.then(() => {
-        proxy.$modal.msgSuccess(form.value.templateId != undefined ? "修改成功" : "新增成功")
+        knowsMessage({ message: form.value.templateId != undefined ? "修改成功" : "新增成功", type: "success" }, KNOWS_ADMIN_LAYER)
         open.value = false
         getTemplates()
       }).catch(() => {})
@@ -224,11 +234,11 @@ function cancel() {
 
 /** 删除 */
 function handleDelete(row) {
-  proxy.$modal.confirm('是否确认删除 Lv.' + row.difficultyLevel + ' 的模板？').then(function () {
+  knowsConfirm('是否确认删除 Lv.' + row.difficultyLevel + ' 的模板？', '', {}, KNOWS_ADMIN_LAYER).then(function () {
     return delPrompt(row.templateId)
   }).then(() => {
     getTemplates()
-    proxy.$modal.msgSuccess("删除成功")
+    knowsMessage({ message: "删除成功", type: "success" }, KNOWS_ADMIN_LAYER)
   }).catch(() => {})
 }
 
@@ -242,5 +252,9 @@ loadCareers()
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.prompt-hint-icon {
+  margin-top: 10px;
+  color: var(--knows-text-tertiary);
 }
 </style>

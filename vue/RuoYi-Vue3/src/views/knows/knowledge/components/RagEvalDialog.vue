@@ -5,6 +5,8 @@
     width="1000px"
     append-to-body
     destroy-on-close
+    class="knows-admin-layer"
+    modal-class="knows-admin-layer-overlay"
     @open="handleOpen"
   >
     <el-alert type="info" :closable="false" class="eval-tip">
@@ -39,38 +41,7 @@
     </div>
 
     <!-- 指标 -->
-    <div v-if="result" class="metric-cards">
-      <div class="metric-card">
-        <div class="metric-label">召回率 recall@{{ result.topN }}</div>
-        <div class="metric-value" :class="rateClass(result.recallAtN)">{{ fmtRate(result.recallAtN) }}</div>
-        <div class="metric-sub">阈值 ≥ 80%</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Top1 命中率</div>
-        <div class="metric-value">{{ fmtRate(result.hitAt1) }}</div>
-        <div class="metric-sub">越多越准</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">MRR</div>
-        <div class="metric-value">{{ result.mrr }}</div>
-        <div class="metric-sub">排序质量 0~1</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">P95 耗时</div>
-        <div class="metric-value" :class="result.p95Ms >= 200 ? 'metric-warn' : 'metric-ok'">{{ result.p95Ms }}<span class="unit">ms</span></div>
-        <div class="metric-sub">阈值 &lt; 200ms</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">平均耗时</div>
-        <div class="metric-value">{{ result.avgMs }}<span class="unit">ms</span></div>
-        <div class="metric-sub">{{ result.useRerank ? '含重排' : '未启用重排' }}</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">用例数</div>
-        <div class="metric-value">{{ result.caseTotal }}</div>
-        <div class="metric-sub">无效 {{ result.caseInvalid }}</div>
-      </div>
-    </div>
+    <RagMetricCards :result="result" :fmt-rate="fmtRate" />
 
     <!-- 逐用例明细 -->
     <el-tabs v-if="result" v-model="activeTab" class="eval-tabs">
@@ -81,8 +52,8 @@
             <el-table-column label="查询" prop="query" min-width="260" :show-overflow-tooltip="true" />
             <el-table-column label="命中" width="70" align="center">
               <template #default="{ row }">
-                <el-tag v-if="row.matchMode === 'invalid'" size="small" type="info">无标注</el-tag>
-                <el-tag v-else :type="row.hit ? 'success' : 'danger'" size="small">{{ row.hit ? '命中' : '未命中' }}</el-tag>
+                <KnowsChip v-if="row.matchMode === 'invalid'" size="sm" tone="neutral">无标注</KnowsChip>
+                <KnowsChip v-else size="sm" :tone="row.hit ? 'success' : 'danger'">{{ row.hit ? '命中' : '未命中' }}</KnowsChip>
               </template>
             </el-table-column>
             <el-table-column label="位次" prop="rank" width="60" align="center">
@@ -113,7 +84,7 @@
             </el-table-column>
             <el-table-column label="重排" width="70" align="center">
               <template #default="{ row }">
-                <el-tag size="small" :type="row.useRerank === 1 ? 'success' : 'info'">{{ row.useRerank === 1 ? '开' : '关' }}</el-tag>
+                <KnowsChip size="sm" :tone="row.useRerank === 1 ? 'success' : 'neutral'">{{ row.useRerank === 1 ? '开' : '关' }}</KnowsChip>
               </template>
             </el-table-column>
             <el-table-column label="用例" prop="caseTotal" width="70" align="center" />
@@ -144,6 +115,9 @@
 <script setup>
 import { runRagEval, getRagEvalConfig, listRagEvalReports } from '@/api/knows/rag'
 import auth from '@/plugins/auth'
+import RagMetricCards from './RagMetricCards.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import { knowsMessage, KNOWS_ADMIN_LAYER } from '@/knows-core/feedback'
 
 const { proxy } = getCurrentInstance()
 const canViewReports = computed(() => auth.hasPermi('knows:rag:report'))
@@ -178,9 +152,10 @@ async function runEval() {
     const res = await runRagEval({ ...form })
     result.value = res.data
     activeTab.value = 'detail'
-    proxy.$modal.msgSuccess(
-      `评测完成：recall@${form.topN} = ${fmtRate(res.data.recallAtN)}，P95 = ${res.data.p95Ms}ms`
-    )
+    knowsMessage({
+      message: `评测完成：recall@${form.topN} = ${fmtRate(res.data.recallAtN)}，P95 = ${res.data.p95Ms}ms`,
+      type: 'success'
+    }, KNOWS_ADMIN_LAYER)
     loadReports()
   } catch (e) {
     // 错误提示由请求拦截器统一处理
@@ -208,14 +183,6 @@ function fmtRate(v) {
   return (Number(v) * 100).toFixed(1) + '%'
 }
 
-function rateClass(v) {
-  if (v == null) return ''
-  const n = Number(v)
-  if (n >= 0.8) return 'metric-ok'
-  if (n >= 0.6) return 'metric-warn'
-  return 'metric-bad'
-}
-
 function rowClass({ row }) {
   if (row.matchMode === 'invalid') return ''
   return row.hit ? '' : 'row-miss'
@@ -232,8 +199,9 @@ function rowClass({ row }) {
   align-items: center;
   gap: 18px;
   padding: 12px 14px;
-  background: #f7f8fa;
-  border-radius: 10px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 12px;
 }
 .config-item {
   display: flex;
@@ -242,7 +210,7 @@ function rowClass({ row }) {
 }
 .config-label {
   font-size: 13px;
-  color: #4e5969;
+  color: var(--el-text-color-secondary);
 }
 .config-actions {
   margin-left: auto;
@@ -250,65 +218,23 @@ function rowClass({ row }) {
   gap: 8px;
 }
 
-.metric-cards {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 12px;
-  margin: 16px 0 4px;
-}
-.metric-card {
-  padding: 12px 14px;
-  border: 1px solid #e5e6eb;
-  border-radius: 10px;
-  background: #fff;
-}
-.metric-label {
-  font-size: 12px;
-  color: #86909c;
-}
-.metric-value {
-  margin-top: 4px;
-  font-size: 20px;
-  font-weight: 700;
-  color: #1d2129;
-}
-.metric-value .unit {
-  font-size: 12px;
-  font-weight: 400;
-  margin-left: 2px;
-}
-.metric-ok {
-  color: #00b42a;
-}
-.metric-warn {
-  color: #ff7d00;
-}
-.metric-bad {
-  color: #f53f3f;
-}
-.metric-sub {
-  margin-top: 2px;
-  font-size: 11px;
-  color: #c9cdd4;
-}
-
 .eval-tabs {
-  margin-top: 8px;
+  margin-top: 12px;
 }
 .table-scroll {
   max-height: 380px;
   overflow: auto;
 }
 :deep(.row-miss) {
-  background: #fff2f2;
+  background: var(--el-color-danger-light-9);
 }
 .detail-hint {
   margin-top: 8px;
   font-size: 12px;
   line-height: 1.7;
-  color: #86909c;
+  color: var(--el-text-color-secondary);
 }
 .baseline-mark {
-  color: #ff7d00;
+  color: var(--knows-color-accent-ink, var(--el-color-warning));
 }
 </style>

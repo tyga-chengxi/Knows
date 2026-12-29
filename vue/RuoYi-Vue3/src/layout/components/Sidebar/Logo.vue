@@ -100,8 +100,11 @@ const getLogoTextColor = computed(() => {
       margin-top: 4px;
       font-size: 10px;
       line-height: 1;
-      color: rgba(255, 255, 255, 0.55);
+      color: #74808C;
       letter-spacing: 0.5px;
+    }
+    :global(html.dark) .logo-subtitle {
+      color: rgba(255, 255, 255, 0.55);
     }
   }
 

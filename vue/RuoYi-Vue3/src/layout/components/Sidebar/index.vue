@@ -91,7 +91,7 @@ const activeMenu = computed(() => {
       color: v-bind(getMenuTextColor);
       
       &.is-active {
-        color: var(--menu-active-text, #409eff);
+        color: var(--menu-active-text, #145E63);
         background-color: var(--menu-hover, rgba(0, 0, 0, 0.06)) !important;
       }
     }
@@ -100,5 +100,15 @@ const activeMenu = computed(() => {
       color: v-bind(getMenuTextColor);
     }
   }
+}
+
+/* 浅色侧栏本地变量按主题分域，避免覆盖暗色 hover/激活色 */
+.sidebar-container.theme-light {
+  --menu-hover: #F6F8F9;
+  --menu-active-text: #145E63;
+}
+:global(html.dark) .sidebar-container.theme-light {
+  --menu-hover: #2d2d2d;
+  --menu-active-text: #6FB7B5;
 }
 </style>

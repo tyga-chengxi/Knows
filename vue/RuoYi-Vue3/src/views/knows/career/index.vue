@@ -1,5 +1,7 @@
 <template>
-  <div class="app-container">
+  <div class="app-container knows-page knows-admin-surface career-page">
+    <KnowsPageHeader title="职业管理" />
+    <KnowsCard padding="md" class="knows-ui-admin-table">
     <el-form :model="queryParams" ref="queryRef" v-show="showSearch" :inline="true" label-width="80px">
       <el-form-item label="职业名称" prop="careerName">
         <el-input
@@ -11,25 +13,25 @@
         />
       </el-form-item>
       <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="职业状态" clearable style="width: 120px">
+        <el-select v-model="queryParams.status" placeholder="职业状态" clearable popper-class="knows-admin-layer" style="width: 120px">
           <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
         </el-select>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <KnowsButton type="primary" icon="search" @click="handleQuery">搜索</KnowsButton>
+        <KnowsButton icon="refresh" @click="resetQuery">重置</KnowsButton>
       </el-form-item>
     </el-form>
 
     <el-row :gutter="10" class="mb8">
       <el-col :span="1.5">
-        <el-button type="primary" plain icon="Plus" @click="handleAdd" v-hasPermi="['knows:career:add']">新增</el-button>
+        <KnowsButton type="primary" plain icon="plus" @click="handleAdd" v-hasPermi="['knows:career:add']">新增</KnowsButton>
       </el-col>
       <el-col :span="1.5">
-        <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate" v-hasPermi="['knows:career:edit']">修改</el-button>
+        <KnowsButton type="success" plain icon="edit" :disabled="single" @click="handleUpdate" v-hasPermi="['knows:career:edit']">修改</KnowsButton>
       </el-col>
       <el-col :span="1.5">
-        <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete" v-hasPermi="['knows:career:remove']">删除</el-button>
+        <KnowsButton type="danger" plain icon="trash" :disabled="multiple" @click="handleDelete" v-hasPermi="['knows:career:remove']">删除</KnowsButton>
       </el-col>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
     </el-row>
@@ -41,9 +43,9 @@
       <el-table-column label="面试方向" prop="description" min-width="220" :show-overflow-tooltip="true" />
       <el-table-column label="归属" prop="ownerType" width="90" align="center">
         <template #default="scope">
-          <el-tag :type="scope.row.ownerType === 'P' ? 'success' : 'info'">
+          <KnowsChip size="sm" :tone="scope.row.ownerType === 'P' ? 'success' : 'neutral'">
             {{ scope.row.ownerType === 'P' ? '公共' : '个人' }}
-          </el-tag>
+          </KnowsChip>
         </template>
       </el-table-column>
       <el-table-column label="排序" prop="sortOrder" width="70" align="center" />
@@ -66,10 +68,10 @@
       <el-table-column label="操作" align="center" width="160" class-name="small-padding fixed-width">
         <template #default="scope">
           <el-tooltip content="修改" placement="top">
-            <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['knows:career:edit']" />
+            <KnowsButton type="text" size="sm" icon="edit" aria-label="修改" @click="handleUpdate(scope.row)" v-hasPermi="['knows:career:edit']" />
           </el-tooltip>
           <el-tooltip content="删除" placement="top">
-            <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['knows:career:remove']" />
+            <KnowsButton type="text" size="sm" icon="trash" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['knows:career:remove']" />
           </el-tooltip>
         </template>
       </el-table-column>
@@ -82,8 +84,9 @@
       v-model:limit="queryParams.pageSize"
       @pagination="getList"
     />
+    </KnowsCard>
 
-    <el-dialog :title="title" v-model="open" width="600px" append-to-body>
+    <el-dialog :title="title" v-model="open" width="600px" append-to-body class="knows-admin-layer" modal-class="knows-admin-layer-overlay">
       <el-form ref="careerRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="职业名称" prop="careerName">
           <el-input v-model="form.careerName" placeholder="请输入职业名称" maxlength="50" />
@@ -125,6 +128,11 @@
 <script setup name="KnowsCareer">
 import { listCareer, getCareer, addCareer, updateCareer, delCareer, changeCareerStatus } from "@/api/knows/career"
 import auth from "@/plugins/auth"
+import KnowsPageHeader from '@/components/KnowsUI/KnowsPageHeader.vue'
+import KnowsCard from '@/components/KnowsUI/KnowsCard.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import KnowsButton from '@/components/KnowsUI/KnowsButton.vue'
+import { knowsConfirm, knowsMessage, KNOWS_ADMIN_LAYER } from '@/knows-core/feedback'
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = useDict("sys_normal_disable")
@@ -190,10 +198,10 @@ function handleSelectionChange(selection) {
 /** 启禁切换 */
 function handleStatusChange(row) {
   let text = row.status === "0" ? "启用" : "停用"
-  proxy.$modal.confirm('确认要"' + text + '" "' + row.careerName + '" 职业吗？').then(function () {
+  knowsConfirm('确认要"' + text + '" "' + row.careerName + '" 职业吗？', '', {}, KNOWS_ADMIN_LAYER).then(function () {
     return changeCareerStatus({ careerId: row.careerId, status: row.status })
   }).then(() => {
-    proxy.$modal.msgSuccess(text + "成功")
+    knowsMessage({ message: text + "成功", type: "success" }, KNOWS_ADMIN_LAYER)
   }).catch(function () {
     row.status = row.status === "0" ? "1" : "0"
   })
@@ -237,7 +245,7 @@ function submitForm() {
       const request = form.value.careerId != undefined
         ? updateCareer(form.value) : addCareer(form.value)
       request.then(() => {
-        proxy.$modal.msgSuccess(form.value.careerId != undefined ? "修改成功" : "新增成功")
+        knowsMessage({ message: form.value.careerId != undefined ? "修改成功" : "新增成功", type: "success" }, KNOWS_ADMIN_LAYER)
         open.value = false
         getList()
       }).catch(() => {})
@@ -254,11 +262,11 @@ function cancel() {
 /** 删除（级联删除面试官/模板，进行中会话会拦截） */
 function handleDelete(row) {
   const careerIds = row.careerId || ids.value
-  proxy.$modal.confirm('是否确认删除职业编号为"' + careerIds + '"的数据项？<br/>删除将级联删除该职业下的面试官与提示词模板，存在进行中会话时会被拦截。').then(function () {
+  knowsConfirm('是否确认删除职业编号为"' + careerIds + '"的数据项？<br/>删除将级联删除该职业下的面试官与提示词模板，存在进行中会话时会被拦截。', '', {}, KNOWS_ADMIN_LAYER).then(function () {
     return delCareer(careerIds)
   }).then(() => {
     getList()
-    proxy.$modal.msgSuccess("删除成功")
+    knowsMessage({ message: "删除成功", type: "success" }, KNOWS_ADMIN_LAYER)
   }).catch(() => {})
 }
 

@@ -1,6 +1,7 @@
 <template>
-  <div class="app-container knowledge-page">
-    <div class="knowledge-card">
+  <div class="app-container knows-page knows-admin-surface knowledge-page">
+    <KnowsPageHeader title="知识库管理" />
+    <KnowsCard padding="md" class="knowledge-card knows-ui-admin-table">
       <el-form :model="queryParams" ref="queryRef" v-show="showSearch" :inline="true" label-width="80px" class="search-form">
         <el-form-item label="知识标题" prop="title">
           <el-input
@@ -21,34 +22,34 @@
           />
         </el-form-item>
         <el-form-item label="状态" prop="status">
-          <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 120px">
+          <el-select v-model="queryParams.status" placeholder="状态" clearable popper-class="knows-admin-layer" style="width: 120px">
             <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
         <el-form-item>
-          <el-button class="btn-brand" icon="Search" @click="handleQuery">搜索</el-button>
-          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <KnowsButton type="primary" icon="search" @click="handleQuery">搜索</KnowsButton>
+          <KnowsButton icon="refresh" @click="resetQuery">重置</KnowsButton>
         </el-form-item>
       </el-form>
 
       <el-row :gutter="10" class="mb8">
         <el-col :span="1.5">
-          <el-button class="btn-brand" icon="Plus" @click="handleAdd" v-hasPermi="['knows:knowledge:add']">新增</el-button>
+          <KnowsButton type="primary" icon="plus" @click="handleAdd" v-hasPermi="['knows:knowledge:add']">新增</KnowsButton>
         </el-col>
         <el-col :span="1.5">
-          <el-button plain icon="Edit" :disabled="single" @click="handleUpdate" v-hasPermi="['knows:knowledge:edit']">修改</el-button>
+          <KnowsButton plain icon="edit" :disabled="single" @click="handleUpdate" v-hasPermi="['knows:knowledge:edit']">修改</KnowsButton>
         </el-col>
         <el-col :span="1.5">
-          <el-button plain icon="Delete" :disabled="multiple" @click="handleDelete" v-hasPermi="['knows:knowledge:remove']">删除</el-button>
+          <KnowsButton plain icon="trash" :disabled="multiple" @click="handleDelete" v-hasPermi="['knows:knowledge:remove']">删除</KnowsButton>
         </el-col>
         <el-col :span="1.5">
-          <el-button plain icon="Upload" @click="handleUpload" v-hasPermi="['knows:knowledge:add']">上传文档</el-button>
+          <KnowsButton plain icon="upload" @click="handleUpload" v-hasPermi="['knows:knowledge:add']">上传文档</KnowsButton>
         </el-col>
         <el-col :span="1.5">
-          <el-button plain icon="DataLine" @click="evalOpen = true" v-hasPermi="['knows:rag:eval']">检索评测</el-button>
+          <KnowsButton plain icon="chart-bar" @click="evalOpen = true" v-hasPermi="['knows:rag:eval']">检索评测</KnowsButton>
         </el-col>
         <el-col :span="1.5">
-          <el-button plain icon="DocumentChecked" @click="ingestOpen = true" v-hasPermi="['knows:knowledge:list']">入库状态</el-button>
+          <KnowsButton plain icon="check-circle" @click="ingestOpen = true" v-hasPermi="['knows:knowledge:list']">入库状态</KnowsButton>
         </el-col>
         <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
       </el-row>
@@ -59,18 +60,19 @@
         <el-table-column label="知识标题" prop="title" min-width="180" :show-overflow-tooltip="true" />
         <el-table-column label="标签" min-width="200">
           <template #default="scope">
-            <el-tag
+            <KnowsChip
               v-for="tag in (scope.row.tags || '').split(',')"
               :key="tag"
+              size="sm"
               style="margin-right: 4px; margin-bottom: 2px;"
-            >{{ tag }}</el-tag>
+            >{{ tag }}</KnowsChip>
           </template>
         </el-table-column>
         <el-table-column label="归属" width="80" align="center">
           <template #default="scope">
-            <el-tag :type="scope.row.isPublic === '1' ? 'success' : 'info'" size="small">
+            <KnowsChip size="sm" :tone="scope.row.isPublic === '1' ? 'success' : 'neutral'">
               {{ scope.row.isPublic === '1' ? '公共' : '个人' }}
-            </el-tag>
+            </KnowsChip>
           </template>
         </el-table-column>
         <el-table-column label="所属职业" width="110" align="center">
@@ -98,10 +100,10 @@
         <el-table-column label="操作" align="center" width="160" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="修改" placement="top">
-              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['knows:knowledge:edit']" />
+              <KnowsButton type="text" size="sm" icon="edit" aria-label="修改" @click="handleUpdate(scope.row)" v-hasPermi="['knows:knowledge:edit']" />
             </el-tooltip>
             <el-tooltip content="删除" placement="top">
-              <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['knows:knowledge:remove']" />
+              <KnowsButton type="text" size="sm" icon="trash" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['knows:knowledge:remove']" />
             </el-tooltip>
           </template>
         </el-table-column>
@@ -114,9 +116,9 @@
         v-model:limit="queryParams.pageSize"
         @pagination="getList"
       />
-    </div>
+    </KnowsCard>
 
-    <el-dialog :title="title" v-model="open" width="700px" append-to-body>
+    <el-dialog :title="title" v-model="open" width="700px" append-to-body class="knows-admin-layer" modal-class="knows-admin-layer-overlay">
       <el-form ref="knowledgeRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="知识标题" prop="title">
           <el-input v-model="form.title" placeholder="请输入知识标题" maxlength="200" />
@@ -149,7 +151,7 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="所属职业" prop="careerId">
-              <el-select v-model="form.careerId" placeholder="通用（不挂职业）" clearable filterable style="width: 100%">
+              <el-select v-model="form.careerId" placeholder="通用（不挂职业）" clearable filterable popper-class="knows-admin-layer" style="width: 100%">
                 <el-option v-for="c in careerOptions" :key="c.careerId" :label="c.careerName" :value="c.careerId" />
               </el-select>
             </el-form-item>
@@ -175,7 +177,7 @@
     </el-dialog>
 
     <!-- 上传文档对话框 -->
-    <el-dialog title="上传文档" v-model="uploadOpen" width="500px" append-to-body>
+    <el-dialog title="上传文档" v-model="uploadOpen" width="500px" append-to-body class="knows-admin-layer" modal-class="knows-admin-layer-overlay">
       <el-form ref="uploadRef" :model="uploadForm" label-width="100px">
         <el-form-item label="选择文件" prop="file">
           <el-upload
@@ -186,9 +188,9 @@
             :on-change="handleFileChange"
             accept=".txt,.md,.pdf,.docx"
           >
-            <el-button type="primary" icon="FolderOpened">选择文件</el-button>
+            <KnowsButton type="primary" icon="file-up">选择文件</KnowsButton>
             <template #tip>
-              <p style="font-size:12px;color:#999;margin-top:4px;">支持 txt / md / pdf / docx，单文件 ≤ 10MB</p>
+              <p style="font-size:12px;color:var(--el-text-color-secondary);margin-top:4px;">支持 txt / md / pdf / docx，单文件 ≤ 10MB</p>
             </template>
           </el-upload>
         </el-form-item>
@@ -205,7 +207,7 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="所属职业">
-          <el-select v-model="uploadForm.careerId" placeholder="通用（不挂职业）" clearable filterable style="width: 100%">
+          <el-select v-model="uploadForm.careerId" placeholder="通用（不挂职业）" clearable filterable popper-class="knows-admin-layer" style="width: 100%">
             <el-option v-for="c in careerOptions" :key="c.careerId" :label="c.careerName" :value="c.careerId" />
           </el-select>
         </el-form-item>
@@ -219,8 +221,8 @@
     </el-dialog>
 
     <!-- 检索评测（运维入口：只检索不生成，用于验证检索链路改动的正负收益） -->
-    <RagEvalDialog v-model="evalOpen" />
-    <DocumentIngestDrawer v-model="ingestOpen" />
+    <RagEvalDialog v-model="evalOpen" class="knows-admin-layer" modal-class="knows-admin-layer-overlay" />
+    <DocumentIngestDrawer v-model="ingestOpen" class="knows-admin-layer" modal-class="knows-admin-layer-overlay" />
   </div>
 </template>
 
@@ -230,6 +232,11 @@ import { listAvailableCareers } from "@/api/knows/career"
 import auth from "@/plugins/auth"
 import RagEvalDialog from './components/RagEvalDialog.vue'
 import DocumentIngestDrawer from './components/DocumentIngestDrawer.vue'
+import KnowsPageHeader from '@/components/KnowsUI/KnowsPageHeader.vue'
+import KnowsCard from '@/components/KnowsUI/KnowsCard.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import KnowsButton from '@/components/KnowsUI/KnowsButton.vue'
+import { knowsConfirm, knowsMessage, KNOWS_ADMIN_LAYER } from '@/knows-core/feedback'
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = useDict("sys_normal_disable")
@@ -315,10 +322,10 @@ function handleSelectionChange(selection) {
 
 function handleStatusChange(row) {
   let text = row.status === "0" ? "启用" : "停用"
-  proxy.$modal.confirm('确认要"' + text + '" "' + row.title + '" 吗？').then(function () {
+  knowsConfirm('确认要"' + text + '" "' + row.title + '" 吗？', '', {}, KNOWS_ADMIN_LAYER).then(function () {
     return changeKnowledgeStatus({ knowledgeId: row.knowledgeId, status: row.status })
   }).then(() => {
-    proxy.$modal.msgSuccess(text + "成功")
+    knowsMessage({ message: text + "成功", type: "success" }, KNOWS_ADMIN_LAYER)
   }).catch(function () {
     row.status = row.status === "0" ? "1" : "0"
   })
@@ -360,7 +367,7 @@ function submitForm() {
       const request = form.value.knowledgeId != undefined
         ? updateKnowledge(form.value) : addKnowledge(form.value)
       request.then(() => {
-        proxy.$modal.msgSuccess(form.value.knowledgeId != undefined ? "修改成功" : "新增成功")
+        knowsMessage({ message: form.value.knowledgeId != undefined ? "修改成功" : "新增成功", type: "success" }, KNOWS_ADMIN_LAYER)
         open.value = false
         getList()
       }).catch(() => {})
@@ -380,16 +387,16 @@ function handleDelete(row) {
     ? [row.knowledgeId]
     : (ids.value.length ? [...ids.value] : [])
   if (!idsArr.length) {
-    proxy.$modal.msgError('请先选择要删除的数据')
+    knowsMessage({ message: '请先选择要删除的数据', type: 'error' }, KNOWS_ADMIN_LAYER)
     return
   }
-  proxy.$modal.confirm('是否确认删除编号为"' + idsArr.join(',') + '"的数据项？').then(async () => {
+  knowsConfirm('是否确认删除编号为"' + idsArr.join(',') + '"的数据项？', '', {}, KNOWS_ADMIN_LAYER).then(async () => {
     // 逐条走单删接口，保证每条记录都经过资源权限「8删」位校验
     for (const id of idsArr) {
       await delKnowledge(id)
     }
     getList()
-    proxy.$modal.msgSuccess("删除成功")
+    knowsMessage({ message: "删除成功", type: "success" }, KNOWS_ADMIN_LAYER)
   }).catch(() => {})
 }
 
@@ -411,7 +418,7 @@ function handleFileChange(uploadFile) {
 /** 提交上传 */
 function submitUpload() {
   if (!uploadForm.file) {
-    proxy.$modal.msgError("请选择文件")
+    knowsMessage({ message: "请选择文件", type: "error" }, KNOWS_ADMIN_LAYER)
     return
   }
   uploadLoading.value = true
@@ -424,7 +431,7 @@ function submitUpload() {
     formData.append("careerId", uploadForm.careerId)
   }
   uploadKnowledge(formData).then(response => {
-    proxy.$modal.msgSuccess(response.msg)
+    knowsMessage({ message: response.msg, type: "success" }, KNOWS_ADMIN_LAYER)
     uploadOpen.value = false
     getList()
   }).catch(() => {}).finally(() => {
@@ -437,60 +444,20 @@ getList()
 </script>
 
 <style scoped lang="scss">
-.knowledge-page {
-  padding: 20px 24px;
-}
-
-/* 页面主体白卡片容器 */
+/* 页面主体白卡片容器（暗色下随 --knows-* 联动） */
 .knowledge-card {
-  padding: 20px;
-  background: #fff;
-  border: 1px solid #e5e6eb;
-  border-radius: 16px;
-
-  /* 搜索区：宽松间距 */
-  :deep(.el-form--inline .el-form-item) {
-    margin-right: 18px;
-    margin-bottom: 18px;
-  }
-  :deep(.el-form--inline .el-form-item:last-child) {
-    margin-right: 0;
-  }
+  background: var(--knows-surface);
+  border: 1px solid var(--knows-border-subtle);
+  border-radius: var(--knows-radius-lg);
 
   .mb8 {
     margin-bottom: 14px;
   }
-
-  /* 表格：圆角容器 + 柔和表头 */
-  :deep(.el-table) {
-    --el-table-border-color: #f0f1f5;
-    --el-table-header-bg-color: #f7f8fa;
-    --el-table-header-text-color: #4e5969;
-    border-radius: 12px;
-    overflow: hidden;
-  }
   :deep(.el-table__empty-block) {
     padding: 24px 0;
   }
-
   :deep(.pagination-container) {
     padding-top: 18px;
   }
-}
-
-/* 品牌主色按钮：仅「新增」「搜索」主色，其余浅灰次要 */
-.btn-brand {
-  border-radius: 8px;
-  --el-button-bg-color: #165dff;
-  --el-button-border-color: #165dff;
-  --el-button-text-color: #fff;
-  --el-button-hover-bg-color: #367bff;
-  --el-button-hover-border-color: #367bff;
-  --el-button-hover-text-color: #fff;
-  --el-button-active-bg-color: #0e4fd4;
-  --el-button-active-border-color: #0e4fd4;
-  --el-button-disabled-bg-color: #a0cfff;
-  --el-button-disabled-border-color: #a0cfff;
-  --el-button-disabled-text-color: #fff;
 }
 </style>

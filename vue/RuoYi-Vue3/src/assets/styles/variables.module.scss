@@ -10,15 +10,15 @@ $panGreen: #30B08F;
 
 // 默认主题变量
 $menuText: rgba(255, 255, 255, 0.85);
-$menuActiveText: #165dff;
+$menuActiveText: #6FB7B5;
 $menuBg: #001529;
 $menuHover: rgba(255, 255, 255, 0.04);
 
 // 浅色主题theme-light
 $menuLightBg: #ffffff;
-$menuLightHover: #f0f1f5;
-$menuLightText: #303133;
-$menuLightActiveText: #409EFF;
+$menuLightHover: #F6F8F9;
+$menuLightText: #2B3440;
+$menuLightActiveText: #145E63;
 
 // 基础变量
 $base-sidebar-width: 200px;
@@ -32,11 +32,11 @@ $base-sub-menu-background: #000f23;
 $base-sub-menu-hover: rgba(255, 255, 255, 0.06);
 
 // 组件变量
-$--color-primary: #409EFF;
-$--color-success: #67C23A;
-$--color-warning: #E6A23C;
-$--color-danger: #F56C6C;
-$--color-info: #909399;
+$--color-primary: #145E63;
+$--color-success: #17815A;
+$--color-warning: #A86400;
+$--color-danger: #C0392B;
+$--color-info: #2C6BB0;
 
 :export {
   menuText: $menuText;
@@ -78,11 +78,14 @@ $--color-info: #909399;
   /* splitpanes default-theme 变量 */
   --splitpanes-default-bg: #ffffff;
 
+  --knows-admin-bg-page: #F4F6F7; --knows-color-primary-dark: #2BA3AA;
+  --tags-bg: #FFFFFF; --tags-item-bg: #FAFBFC; --tags-item-border: #EEF1F4; --tags-item-text: #52606D;
+  --tags-item-hover: #F6F8F9; --tags-close-hover: #74808C; --tags-active-bg: #145E63; --tags-active-border: #145E63; --tags-active-text: #FFFFFF; --tags-active-dot: #FFFFFF;
 }
 
-// 暗黑模式变量
+// 暗黑模式变量（顶层变量供后台与 Teleport 继承；组件覆盖限 .knows-admin-shell）
 html.dark {
-  /* 默认通用 */
+  /* ?????Teleport/????? Element Plus ????? */
   --el-bg-color: #141414;
   --el-bg-color-overlay: #1d1e1f;
   --el-text-color-primary: #ffffff;
@@ -90,50 +93,56 @@ html.dark {
   --el-border-color: #434343;
   --el-border-color-light: #434343;
   --el-menu-text-color: #d0d0d0;
-  --sidebar-logo-text: #d0d0d0;
-  
-  /* primary */
-  --primary-bg: #18212b;
 
-  /* 侧边栏 */
-  --sidebar-bg: #141414;
-  --sidebar-text: #ffffff;
-  --menu-hover: #2d2d2d;
-  --menu-active-text: #{$menuActiveText};
+  /* ??????? */
+  .knows-admin-shell {
+    --knows-admin-bg-page: #141414;
+    --knows-color-primary-dark: #2BA3AA;
+    --sidebar-logo-text: #d0d0d0;
+    --primary-bg: #18212b;
 
-  /* 顶部导航栏 */
-  --navbar-bg: #141414;
-  --navbar-text: #ffffff;
-  --navbar-hover: #141414;
+    /* ??? */
+    --sidebar-bg: #141414;
+    --sidebar-text: #ffffff;
+    --menu-hover: #2d2d2d;
+    --menu-active-text: #{$menuActiveText};
 
-  /* 标签栏 */
-  --tags-bg: #141414;
-  --tags-item-bg: #1d1e1f;
-  --tags-item-border: #303030;
-  --tags-item-text: #d0d0d0;
-  --tags-item-hover: #2d2d2d;
-  --tags-close-hover: #64666a;
-  /* 卡片模式激活页签 */
-  --tags-card-active-bg: var(--el-bg-color-overlay);
-  --tags-card-active-bg: color-mix(in srgb, var(--el-color-primary) 22%, var(--el-bg-color-overlay) 78%);
-  --tags-card-active-border: var(--tags-card-active-bg);
+    /* ???? */
+    --navbar-bg: #141414;
+    --navbar-text: #ffffff;
+    --navbar-hover: #141414;
 
-  /* splitpanes 组件暗黑模式变量 */
-  --splitpanes-bg: #141414;
-  --splitpanes-border: #303030;
-  --splitpanes-splitter-bg: #1d1e1f;
-  --splitpanes-splitter-hover-bg: #2d2d2d;
+  /* ??????? */
+    --tags-bg: #141414;
+    --tags-item-bg: #1d1e1f;
+    --tags-item-border: #303030;
+    --tags-item-text: #d0d0d0;
+    --tags-item-hover: #2d2d2d;
+    --tags-close-hover: #64666a;
+    --tags-active-bg: #1d1e1f;
+    --tags-active-border: #2BA3AA;
+    --tags-active-text: #2BA3AA;
+    --tags-active-dot: #2BA3AA;
+  /* ??????? */
+    --tags-card-active-bg: #1d1e1f;
+    --tags-card-active-border: #2BA3AA;
 
-  /* blockquote 暗黑模式变量 */
-  --blockquote-bg: #1d1e1f;
-  --blockquote-border: #303030;
-  --blockquote-text: #d0d0d0;
-  
-  /* Cron 时间表达式 模式变量 */
-  --cron-border: #303030;
+    /* splitpanes ???????? */
+    --splitpanes-bg: #141414;
+    --splitpanes-border: #303030;
+    --splitpanes-splitter-bg: #1d1e1f;
+    --splitpanes-splitter-hover-bg: #2d2d2d;
 
-  /* splitpanes default-theme 暗黑模式变量 */
-  --splitpanes-default-bg: #141414;
+    /* blockquote ?????? */
+    --blockquote-bg: #1d1e1f;
+    --blockquote-border: #303030;
+    --blockquote-text: #d0d0d0;
+
+    /* Cron ????????? */
+    --cron-border: #303030;
+
+    /* splitpanes default-theme ?????? */
+    --splitpanes-default-bg: #141414;
 
   /* 侧边栏菜单覆盖 */
   .sidebar-container {
@@ -201,14 +210,15 @@ html.dark {
 
   /* 页签样式覆盖 */
   .navbar {
-    box-shadow: 0 1px 4px rgba(255, 255, 255, 0.08);
+    box-shadow: none;
+    border-bottom: 1px solid var(--el-border-color-lighter);
   }
   .tags-view-container {
     &.tags-view-container--chrome {
       --chrome-strip-bg: var(--el-bg-color);
       --chrome-strip-border: var(--el-border-color);
-      --chrome-tab-active-bg: var(--el-bg-color-overlay);
-      --chrome-tab-active-bg: color-mix(in srgb, var(--el-color-primary) 22%, var(--el-bg-color-overlay) 78%);
+      --chrome-tab-active-bg: #1d1e1f;
+      --chrome-tab-active-border: #2BA3AA;
       --chrome-tab-text: var(--el-text-color-secondary);
       --chrome-tab-text-active: var(--el-color-primary);
       .tags-view-wrapper .tags-view-item:not(.active) + .tags-view-item:not(.active) {
@@ -225,13 +235,13 @@ html.dark {
       }
     }
     &:not(.tags-view-container--chrome) .tags-view-wrapper .tags-view-item.active {
-      background-color: var(--tags-card-active-bg) !important;
-      border-color: var(--tags-card-active-border) !important;
-      color: var(--current-color, #409eff) !important;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      background-color: var(--tags-active-bg) !important;
+      border-color: var(--tags-active-border) !important;
+      color: var(--tags-active-text) !important;
+      box-shadow: none;
 
       &::before {
-        background: var(--current-color, #409eff) !important;
+        background: var(--tags-active-dot) !important;
       }
     }
   }
@@ -407,6 +417,8 @@ html.dark {
       border-color: var(--el-color-primary);
     }
   }
+
+  } /* /.knows-admin-shell */
 
   /* 字典详情抽屉暗黑模式变量 */
   --dict-drawer-title-color: var(--el-text-color-primary);

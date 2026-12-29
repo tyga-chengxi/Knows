@@ -1,10 +1,11 @@
 <template>
-  <div class="app-container usage-page">
-    <div v-if="!canView" class="usage-card">
+  <div class="app-container knows-page knows-admin-surface usage-page">
+    <KnowsPageHeader title="AI成本与用量" />
+    <KnowsCard v-if="!canView" padding="md" class="usage-card">
       <el-result icon="warning" title="暂无访问权限" sub-title="该页面仅对管理员与知识库运营开放（knows:ai:usage:list）" />
-    </div>
+    </KnowsCard>
 
-    <div v-else class="usage-card">
+    <KnowsCard v-else padding="md" class="usage-card knows-ui-admin-table">
       <el-form :inline="true" class="usage-toolbar">
         <el-form-item label="统计区间">
           <el-date-picker
@@ -15,12 +16,13 @@
             start-placeholder="开始日期"
             end-placeholder="结束日期"
             :clearable="true"
+            popper-class="knows-admin-layer"
             style="width: 260px"
           />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" icon="Search" :loading="loading" v-hasPermi="['knows:ai:usage:list']" @click="loadSummary">查询</el-button>
-          <el-button icon="Refresh" :disabled="loading" @click="resetFilter">最近7天</el-button>
+          <KnowsButton type="primary" icon="search" :loading="loading" v-hasPermi="['knows:ai:usage:list']" @click="loadSummary">查询</KnowsButton>
+          <KnowsButton icon="refresh" :disabled="loading" @click="resetFilter">最近7天</KnowsButton>
         </el-form-item>
         <span v-if="summary.from && summary.to" class="usage-period">统计口径：{{ summary.from }} ~ {{ summary.to }}</span>
       </el-form>
@@ -56,13 +58,13 @@
         </el-col>
       </el-row>
 
-      <el-table v-loading="loading" :data="summary.breakdown" border stripe empty-text="当前日期区间暂无 AI 调用台账">
+      <el-table v-loading="loading" :data="summary.breakdown" empty-text="当前日期区间暂无 AI 调用台账">
         <el-table-column label="日期" prop="statDate" width="118" align="center" />
         <el-table-column label="供应商" prop="provider" min-width="110" show-overflow-tooltip />
         <el-table-column label="模型" prop="model" min-width="150" show-overflow-tooltip />
         <el-table-column label="能力" prop="capability" width="120" align="center">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain">{{ row.capability || '-' }}</el-tag>
+            <KnowsChip size="sm" tone="info">{{ row.capability || '-' }}</KnowsChip>
           </template>
         </el-table-column>
         <el-table-column label="调用次数" prop="callCount" width="96" align="right">
@@ -86,16 +88,20 @@
           </template>
         </el-table-column>
       </el-table>
-    </div>
+    </KnowsCard>
   </div>
 </template>
 
 <script setup name="KnowsAiUsage">
-import { ElMessage } from 'element-plus'
 import { validateAiUsageSummary } from '@knows/contracts/validators'
 import { getErrorMessage } from '@knows/contracts/errors'
 import { getAiUsageSummary } from '@/api/knows/usage'
 import auth from '@/plugins/auth'
+import KnowsPageHeader from '@/components/KnowsUI/KnowsPageHeader.vue'
+import KnowsCard from '@/components/KnowsUI/KnowsCard.vue'
+import KnowsChip from '@/components/KnowsUI/KnowsChip.vue'
+import KnowsButton from '@/components/KnowsUI/KnowsButton.vue'
+import { knowsMessage, KNOWS_ADMIN_LAYER } from '@/knows-core/feedback'
 
 const canView = computed(() => auth.hasPermi('knows:ai:usage:list'))
 const loading = ref(false)
@@ -145,7 +151,7 @@ async function loadSummary() {
     summary.totals = validated.totals || {}
     summary.breakdown = validated.breakdown || []
   } catch (err) {
-    ElMessage.error(getErrorMessage(err?.code, err?.message || '加载 AI 成本汇总失败'))
+    knowsMessage({ type: 'error', message: getErrorMessage(err?.code, err?.message || '加载 AI 成本汇总失败') }, KNOWS_ADMIN_LAYER)
   } finally {
     loading.value = false
   }
@@ -167,10 +173,9 @@ if (canView.value) {
 }
 
 .usage-card {
-  padding: 20px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 14px;
+  background: var(--knows-surface);
+  border: 1px solid var(--knows-border-subtle);
+  border-radius: var(--knows-radius-lg);
 }
 
 .usage-toolbar {

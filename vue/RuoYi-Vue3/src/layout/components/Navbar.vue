@@ -175,7 +175,7 @@ async function toggleTheme(event) {
   overflow: hidden;
   position: relative;
   background: var(--navbar-bg);
-  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
+  border-bottom: 1px solid var(--el-border-color-lighter);
   display: flex;
   align-items: center;
   // padding: 0 8px;
@@ -231,7 +231,7 @@ async function toggleTheme(event) {
       padding: 0 8px;
       height: 100%;
       font-size: 18px;
-      color: #8c8c8c;
+      color: var(--el-text-color-secondary);
       vertical-align: text-bottom;
 
       &.hover-effect {
@@ -245,7 +245,7 @@ async function toggleTheme(event) {
         border-radius: 50%;
 
         &:hover {
-          background: #f5f5f5;
+          background: var(--el-fill-color-light);
         }
       }
 
@@ -293,7 +293,7 @@ async function toggleTheme(event) {
           bottom: 10px;
           font-size: 14px;
           font-weight: 500;
-          color: #1f2937;
+          color: var(--el-text-color-primary);
         }
 
         i {

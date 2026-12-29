@@ -7,7 +7,12 @@ export default {
   /**
    * 侧边栏主题 深色主题theme-dark，浅色主题theme-light
    */
-  sideTheme: 'theme-dark',
+  sideTheme: 'theme-light',
+
+  /**
+   * 品牌主题色（墨青；暗色模式由 utils/theme.js 提亮为 #2BA3AA）
+   */
+  theme: '#145E63',
 
   /**
    * 是否系统布局配置

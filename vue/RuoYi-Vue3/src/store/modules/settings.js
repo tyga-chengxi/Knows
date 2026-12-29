@@ -6,16 +6,43 @@ import { handleThemeStyle } from '@/utils/theme'
 const isDark = useDark()
 const toggleDark = useToggle(isDark)
 
-const { sideTheme, showSettings, navType, tagsView, tagsViewPersist, tagsIcon, tagsViewStyle, fixedHeader, sidebarLogo, dynamicTitle, footerVisible, footerContent } = defaultSettings
+const { theme, sideTheme, showSettings, navType, tagsView, tagsViewPersist, tagsIcon, tagsViewStyle, fixedHeader, sidebarLogo, dynamicTitle, footerVisible, footerContent } = defaultSettings
 
-const storageSetting = JSON.parse(localStorage.getItem('layout-setting')) || ''
+/** 旧 layout-setting 一次性迁移：旧默认蓝归一为墨青、旧默认深色侧栏归一为浅色，保留用户自定义色与手动深色切换 */
+const LEGACY_DEFAULT_THEMES = ['#165DFF', '#409EFF']
+const LAYOUT_SETTING_VERSION = 2
+
+function readStorageSetting() {
+  let stored = null
+  try {
+    stored = JSON.parse(localStorage.getItem('layout-setting')) || {}
+  } catch {
+    stored = {}
+  }
+  if (!stored || typeof stored !== 'object') return {}
+  if (Number(stored.layoutSettingVersion) >= LAYOUT_SETTING_VERSION) return stored
+  const migrated = { ...stored }
+  if (LEGACY_DEFAULT_THEMES.includes(String(migrated.theme || '').toUpperCase())) {
+    migrated.theme = theme
+  }
+  if (migrated.sideTheme === 'theme-dark') {
+    migrated.sideTheme = sideTheme
+  }
+  migrated.layoutSettingVersion = LAYOUT_SETTING_VERSION
+  try {
+    localStorage.setItem('layout-setting', JSON.stringify(migrated))
+  } catch { /* localStorage 不可用时忽略持久化 */ }
+  return migrated
+}
+
+const storageSetting = readStorageSetting()
 
 const useSettingsStore = defineStore(
   'settings',
   {
     state: () => ({
       title: '',
-      theme: storageSetting.theme || '#165DFF',
+      theme: storageSetting.theme || theme,
       sideTheme: storageSetting.sideTheme || sideTheme,
       showSettings: showSettings,
       navType: storageSetting.navType === undefined ? navType : storageSetting.navType,
@@ -52,6 +79,7 @@ const useSettingsStore = defineStore(
         })
       }
     }
-  })
+  }
+)
 
 export default useSettingsStore

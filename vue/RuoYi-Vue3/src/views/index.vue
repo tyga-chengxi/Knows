@@ -1,5 +1,5 @@
 <template>
-  <div class="knows-home">
+  <div class="knows-home knows-admin-surface">
     <!-- 顶部 Hero 主视觉区 -->
     <section class="hero">
       <span class="hero-badge">Knows</span>
@@ -14,26 +14,26 @@
 
     <!-- 功能亮点卡片区 -->
     <section class="feature-grid">
-      <div class="feature-card">
-        <span class="feature-icon"><el-icon :size="24"><ChatDotRound /></el-icon></span>
+      <KnowsCard class="feature-card" padding="lg">
+        <span class="feature-icon"><KnowsIcon name="ai" :size="24" aria-hidden="true" /></span>
         <h3>AI模拟面试</h3>
         <p>自定义面试官风格，多轮对话还原真实秋招面试场景</p>
-      </div>
-      <div class="feature-card">
-        <span class="feature-icon"><el-icon :size="24"><Microphone /></el-icon></span>
+      </KnowsCard>
+      <KnowsCard class="feature-card" padding="lg">
+        <span class="feature-icon"><KnowsIcon name="mic" :size="24" aria-hidden="true" /></span>
         <h3>语音实时作答</h3>
         <p>支持麦克风语音回答，贴近线下真实面试体验</p>
-      </div>
-      <div class="feature-card">
-        <span class="feature-icon"><el-icon :size="24"><DataAnalysis /></el-icon></span>
+      </KnowsCard>
+      <KnowsCard class="feature-card" padding="lg">
+        <span class="feature-icon"><KnowsIcon name="chart-bar" :size="24" aria-hidden="true" /></span>
         <h3>智能面试复盘</h3>
         <p>自动打分、定位知识漏洞，输出回答优化建议</p>
-      </div>
-      <div class="feature-card">
-        <span class="feature-icon"><el-icon :size="24"><Notebook /></el-icon></span>
+      </KnowsCard>
+      <KnowsCard class="feature-card" padding="lg">
+        <span class="feature-icon"><KnowsIcon name="file-text" :size="24" aria-hidden="true" /></span>
         <h3>专项题库练习</h3>
         <p>覆盖各岗位高频面试题，助力查漏补缺、专项提升</p>
-      </div>
+      </KnowsCard>
     </section>
 
     <!-- 底部版权 -->
@@ -43,7 +43,8 @@
 
 <script setup name="Index">
 import { useRouter } from 'vue-router'
-import { ChatDotRound, Microphone, DataAnalysis, Notebook } from '@element-plus/icons-vue'
+import KnowsCard from '@/components/KnowsUI/KnowsCard.vue'
+import KnowsIcon from '@/components/KnowsIcon/index.vue'
 
 const router = useRouter()
 
@@ -56,9 +57,8 @@ function go(path) {
 .knows-home {
   min-height: 100%;
   padding: 48px 24px 24px;
-  background: #f7f8fa;
-  animation: home-in .2s ease-out;
-  font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  background: var(--knows-surface-page);
+  font-family: var(--knows-font-family-base);
 }
 
 /* 顶部 Hero */
@@ -75,9 +75,10 @@ function go(path) {
     font-size: 14px;
     font-weight: 600;
     letter-spacing: 2px;
-    color: #165dff;
-    background: #e8f3ff;
-    border-radius: 999px;
+    color: var(--knows-color-primary);
+    background: var(--knows-color-primary-soft);
+    border: 1px solid var(--knows-color-primary-border);
+    border-radius: var(--knows-radius-pill);
   }
 
   .hero-title {
@@ -85,14 +86,14 @@ function go(path) {
     font-size: 40px;
     font-weight: 700;
     letter-spacing: 1px;
-    color: #1d2129;
+    color: var(--knows-text-primary);
   }
 
   .hero-subtitle {
     margin: 0 0 18px;
     font-size: 16px;
     font-weight: 500;
-    color: #165dff;
+    color: var(--knows-color-primary);
   }
 
   .hero-desc {
@@ -100,7 +101,7 @@ function go(path) {
     margin: 0 auto 32px;
     font-size: 15px;
     line-height: 1.8;
-    color: #4e5969;
+    color: var(--knows-text-secondary);
   }
 
   .hero-actions {
@@ -111,36 +112,37 @@ function go(path) {
   }
 
   .hero-btn {
-    height: 46px;
-    padding: 0 32px;
-    border-radius: 10px;
-    font-size: 15px;
-    font-weight: 500;
+    height: var(--knows-control-h-lg);
+    padding: 0 var(--knows-space-8);
+    border-radius: var(--knows-control-radius);
+    font-size: var(--knows-font-md);
+    font-weight: var(--knows-font-weight-medium);
+    box-shadow: none;
+    transition: background-color var(--knows-duration-base) var(--knows-ease-standard),
+      border-color var(--knows-duration-base) var(--knows-ease-standard),
+      color var(--knows-duration-base) var(--knows-ease-standard);
   }
 
-  /* 主按钮保留渐变（全局规范特例） */
+  /* 主色实底按钮：白字对 #145E63 对比度 7.47:1，暗色下由 --el-color-primary 联动 */
   .hero-btn.primary {
-    border: none;
+    border: 1px solid var(--el-color-primary);
     color: #fff;
-    background: linear-gradient(90deg, #165dff, #367bff);
-    box-shadow: 0 8px 20px rgba(22, 93, 255, 0.3);
-    transition: transform .15s ease, box-shadow .2s ease, filter .2s ease;
-    &:hover {
-      transform: translateY(-1px);
-      filter: brightness(1.05);
-      box-shadow: 0 10px 24px rgba(22, 93, 255, 0.4);
+    background: var(--el-color-primary);
+    &:hover, &:focus {
+      background: var(--el-color-primary-light-3);
+      border-color: var(--el-color-primary-light-3);
+      color: #fff;
     }
   }
 
   .hero-btn.secondary {
-    color: #165dff;
-    background: #fff;
-    border: 1px solid #165dff;
-    transition: background .2s ease, color .2s ease, box-shadow .2s ease;
-    &:hover {
-      color: #fff;
-      background: #165dff;
-      box-shadow: 0 8px 20px rgba(22, 93, 255, 0.3);
+    color: var(--knows-color-primary);
+    background: var(--knows-surface);
+    border: 1px solid var(--knows-color-primary-border);
+    &:hover, &:focus {
+      color: var(--knows-color-primary);
+      background: var(--knows-color-primary-soft);
+      border-color: var(--knows-color-primary);
     }
   }
 }
@@ -154,16 +156,14 @@ function go(path) {
   margin: 0 auto 48px;
 
   .feature-card {
-    padding: 28px 24px;
-    background: #fff;
-    border: 1px solid #e5e6eb;
-    border-radius: 16px;
-    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    background: var(--knows-surface);
+    border: 1px solid var(--knows-border-subtle);
+    border-radius: var(--knows-radius-lg);
+    box-shadow: none;
+    transition: border-color var(--knows-duration-base) var(--knows-ease-standard);
 
     &:hover {
-      transform: translateY(-4px);
-      border-color: #c9cdd4;
-      box-shadow: 0 8px 24px rgba(29, 33, 41, 0.08);
+      border-color: var(--knows-color-primary-border);
     }
 
     .feature-icon {
@@ -173,23 +173,23 @@ function go(path) {
       width: 48px;
       height: 48px;
       margin-bottom: 16px;
-      color: #165dff;
-      background: #e8f3ff;
-      border-radius: 12px;
+      color: var(--knows-color-primary);
+      background: var(--knows-color-primary-soft);
+      border-radius: var(--knows-radius-md);
     }
 
     h3 {
       margin: 0 0 10px;
       font-size: 17px;
       font-weight: 600;
-      color: #1d2129;
+      color: var(--knows-text-primary);
     }
 
     p {
       margin: 0;
       font-size: 14px;
       line-height: 1.7;
-      color: #4e5969;
+      color: var(--knows-text-secondary);
     }
   }
 }
@@ -198,21 +198,9 @@ function go(path) {
   padding: 8px 0 16px;
   text-align: center;
   font-size: 13px;
-  color: #86909c;
+  color: var(--knows-text-tertiary);
 }
 
-@keyframes home-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* 移动端：卡片 2 列 */
 @media (max-width: 768px) {
   .knows-home {
     padding: 32px 16px 16px;

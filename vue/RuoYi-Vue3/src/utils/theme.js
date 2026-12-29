@@ -1,3 +1,7 @@
+const DEFAULT_PRIMARY = '#145E63'
+const DARK_PRIMARY = '#2BA3AA'
+const LEGACY_DEFAULTS = ['#145E63', '#165DFF', '#409EFF']
+
 // 处理主题样式
 export function handleThemeStyle(theme) {
   const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
@@ -19,9 +23,12 @@ export function mixHexColors(fg, bg, t) {
   return rgbToHex(out[0], out[1], out[2])
 }
 
-/** 暗色模式下柔化主题色 */
+/** 暗色模式下提亮主题色：默认墨青使用 #2BA3AA（深底对比度 6.07:1），自定义色向白提亮 */
 export function softenPrimaryForDark(theme) {
-  return mixHexColors(theme, '#2d3036', 0.34)
+  if (LEGACY_DEFAULTS.includes(String(theme || '').toUpperCase())) {
+    return DARK_PRIMARY
+  }
+  return mixHexColors(theme || DEFAULT_PRIMARY, '#ffffff', 0.35)
 }
 
 // hex颜色转rgb颜色

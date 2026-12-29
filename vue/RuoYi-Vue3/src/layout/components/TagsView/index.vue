@@ -382,10 +382,10 @@ $tags-bar-height: 34px;
   overflow: hidden;
 
   $btn-width: 28px;
-  $btn-color: #71717a;
-  $btn-hover-bg: #f0f2f5;
-  $btn-hover-color: #303133;
-  $btn-disabled-color: #c0c4cc;
+  $btn-color: var(--tags-item-text, #71717a);
+  $btn-hover-bg: var(--tags-item-hover, #f0f2f5);
+  $btn-hover-color: var(--el-text-color-primary, #303133);
+  $btn-disabled-color: var(--el-text-color-placeholder, #c0c4cc);
   $divider: 1px solid var(--tags-item-border, #d8dce5);
 
   .tags-nav-btn {
@@ -430,33 +430,37 @@ $tags-bar-height: 34px;
       border: 1px solid var(--tags-item-border, #d8dce5);
       color: var(--tags-item-text, #495060);
       background: var(--tags-item-bg, #fff);
-      padding: 0 8px;
+      padding: 0 10px;
       font-size: 12px;
-      margin-left: 5px;
-      border-radius: 3px;
+      margin-left: 4px;
+      border-radius: 4px;
       text-decoration: none;
       vertical-align: middle;
-      padding-top: 2px !important;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
 
       &:first-of-type { margin-left: 6px; }
-      &:last-of-type  { margin-right: 15px; }
+      &:last-of-type  { margin-right: 12px; }
+      &:hover:not(.active) {
+        background: var(--tags-item-hover, #f6f8f9);
+        color: var(--el-text-color-primary, #303133);
+      }
     }
   }
 
   &:not(.tags-view-container--chrome) .tags-view-wrapper .tags-view-item.active {
-    background-color: #42b983;
-    color: #fff;
-    border-color: #42b983;
+    background-color: var(--tags-active-bg, #145E63);
+    color: var(--tags-active-text, #fff);
+    border-color: var(--tags-active-border, #145E63);
 
     &::before {
       content: '';
-      background: #fff;
+      background: var(--tags-active-dot, #fff);
       display: inline-block;
-      width: 8px;
-      height: 8px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
       position: relative;
-      margin-right: 5px;
+      margin-right: 6px;
     }
   }
 

@@ -21,6 +21,8 @@
 .knows-theme-v2 :where(a, button, input, textarea, select, [tabindex]):focus-visible,
 .knows-layer :where(a, button, input, textarea, select, [tabindex]):focus-visible,
 .knows-ui-button.el-button:focus-visible,
+.knows-admin-surface :where(a, button, input, textarea, select, [tabindex]):focus-visible,
+.knows-admin-layer :where(a, button, input, textarea, select, [tabindex]):focus-visible,
 .knows-ui-chip:focus-visible {
   outline: var(--knows-focus-ring-width) solid var(--knows-color-primary);
   outline-offset: var(--knows-focus-ring-offset);
@@ -39,9 +41,11 @@
 .knows-admin-layer.el-popper, .knows-admin-layer.el-select__popper, .knows-admin-layer.el-dropdown__popper, .knows-admin-layer.el-picker__popper {
   border-radius: var(--knows-radius-md); border-color: var(--el-border-color-lighter); box-shadow: var(--el-box-shadow-light);
 }
-.knows-layer.el-dialog, .knows-layer.el-drawer, .knows-layer.el-message-box, .knows-layer.el-message,
-.knows-admin-layer.el-dialog, .knows-admin-layer.el-drawer, .knows-admin-layer.el-message-box, .knows-admin-layer.el-message {
+.knows-layer.el-dialog, .knows-layer.el-drawer, .knows-layer.el-message-box, .knows-layer.el-message {
   border-radius: var(--knows-radius-lg);
+}
+.knows-admin-layer.el-dialog, .knows-admin-layer.el-drawer, .knows-admin-layer.el-message-box, .knows-admin-layer.el-message {
+  border-radius: var(--knows-radius-xl);
 }
 .knows-layer-overlay { background-color: var(--knows-overlay-color); }
 .knows-admin-layer-overlay { background-color: var(--el-overlay-color-lighter); }
@@ -143,6 +147,60 @@ button.knows-ui-chip:hover { border-color: var(--knows-border-strong); }
 .knows-ui-underline-tabs .el-tabs__item { color: var(--knows-text-secondary); font-size: var(--knows-font-base); }
 .knows-ui-underline-tabs .el-tabs__item.is-active { color: var(--knows-color-primary); font-weight: var(--knows-font-weight-semibold); }
 .knows-ui-underline-tabs .el-tabs__active-bar { background-color: var(--knows-color-primary); }
+
+/* ----- 后台管理页通用表格（细线卡、48px 行高、13px 字号，随暗色联动） ----- */
+.knows-ui-admin-table .el-table {
+  --el-table-header-bg-color: var(--knows-surface-subtle);
+  --el-table-row-hover-bg-color: var(--knows-surface-muted);
+  --el-table-border-color: var(--knows-border-lighter);
+  --el-table-text-color: var(--knows-text-regular);
+  --el-table-header-text-color: var(--knows-text-secondary);
+  font-size: 13px;
+  border-radius: var(--knows-radius-lg);
+}
+.knows-ui-admin-table .el-table th.el-table__cell { height: 48px; padding: 6px 0; }
+.knows-ui-admin-table .el-table td.el-table__cell { padding: 6px 0; }
+.knows-ui-admin-table .el-form--inline .el-form-item { margin-right: 16px; margin-bottom: 14px; }
+.knows-ui-admin-table .el-input__wrapper, .knows-ui-admin-table .el-select__wrapper { min-height: var(--knows-control-h-md); }
+
+/* ----- 后台管理页暗色联动（不套浅色锁，随 html.dark 变量切换） ----- */
+html.dark .knows-admin-surface,
+html.dark .knows-admin-layer {
+  --knows-text-primary: var(--el-text-color-primary);
+  --knows-text-regular: var(--el-text-color-regular);
+  --knows-text-secondary: var(--el-text-color-secondary);
+  --knows-text-tertiary: var(--el-text-color-secondary);
+  --knows-text-placeholder: var(--el-text-color-placeholder);
+  --knows-color-primary: var(--knows-color-primary-dark);
+  --knows-color-primary-soft: #183537;
+  --knows-color-primary-border: #2E6E72;
+  --knows-color-accent-ink: #E0A457;
+  --knows-color-accent-soft: #332713;
+  --knows-color-accent-border: #5B441F;
+  --knows-color-success-ink: #5BC49A;
+  --knows-color-success-soft: #163026;
+  --knows-color-success-border: #285943;
+  --knows-color-warning-ink: #E0A457;
+  --knows-color-warning-soft: #332713;
+  --knows-color-warning-border: #5B441F;
+  --knows-color-danger-ink: #F08A7E;
+  --knows-color-danger-soft: #351C19;
+  --knows-color-danger-border: #61332D;
+  --knows-color-info-ink: #7DB2EB;
+  --knows-color-info-soft: #192A3D;
+  --knows-color-info-border: #2E4E71;
+  --knows-surface: var(--el-bg-color);
+  --knows-surface-page: var(--knows-admin-bg-page);
+  --knows-surface-subtle: var(--el-bg-color-overlay);
+  --knows-surface-muted: var(--el-fill-color-light);
+  --knows-surface-soft: var(--el-fill-color);
+  --knows-border: var(--el-border-color);
+  --knows-border-light: var(--el-border-color-light);
+  --knows-border-lighter: var(--el-border-color-lighter);
+  --knows-border-subtle: var(--el-border-color-lighter);
+  --knows-border-strong: var(--el-border-color-dark);
+  --knows-focus-ring: rgba(43, 163, 170, 0.35);
+}
 
 /* ----- 移动端触控热区 ----- */
 @media (max-width: 767px) {
