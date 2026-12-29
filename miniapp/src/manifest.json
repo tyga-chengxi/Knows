@@ -1,0 +1,23 @@
+{
+  "name": "knows-miniapp",
+  "appid": "__UNI__KNOWS_M4__",
+  "description": "Knows AI 模拟面试小程序（M4 骨架）",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "mp-weixin": {
+    "appid": "PLEASE_REPLACE_WITH_TEST_APPID",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "enhance": true,
+      "postcss": true,
+      "minified": true
+    },
+    "usingComponents": true,
+    "lazyCodeLoading": "requiredComponents"
+  },
+  "uniStatistics": {
+    "enable": false
+  }
+}

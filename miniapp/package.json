@@ -1,0 +1,33 @@
+{
+    "name":  "knows-miniapp",
+    "version":  "0.1.0",
+    "private":  true,
+    "description":  "Knows 微信小程序（uni-app Vue3 + TS）- M4 Step 0 骨架",
+    "scripts":  {
+                    "dev:mp-weixin":  "uni -p mp-weixin",
+                    "build:mp-weixin":  "uni build -p mp-weixin",
+                    "typecheck":  "vue-tsc --noEmit",
+                    "test":  "vitest run",
+                    "test:watch":  "vitest",
+                    "sync:tokens":  "node scripts/sync-knows-tokens.mjs",
+                    "sync:icons":  "node scripts/sync-knows-icons.mjs",
+                    "sync:assets":  "node scripts/sync-knows-tokens.mjs \u0026\u0026 node scripts/sync-knows-icons.mjs"
+                },
+    "dependencies":  {
+                         "@dcloudio/uni-app":  "3.0.0-4020920240930001",
+                         "@dcloudio/uni-components":  "3.0.0-4020920240930001",
+                         "@dcloudio/uni-mp-weixin":  "3.0.0-4020920240930001",
+                         "vue":  "3.4.21"
+                     },
+    "devDependencies":  {
+                            "@dcloudio/types":  "3.4.8",
+                            "@dcloudio/uni-cli-shared":  "3.0.0-4020920240930001",
+                            "@dcloudio/vite-plugin-uni":  "3.0.0-4020920240930001",
+                            "@vue/tsconfig":  "0.5.1",
+                            "sass":  "1.77.8",
+                            "typescript":  "5.4.5",
+                            "vite":  "5.2.8",
+                            "vitest":  "1.6.0",
+                            "vue-tsc":  "2.0.19"
+                        }
+}

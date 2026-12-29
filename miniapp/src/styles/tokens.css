@@ -1,0 +1,249 @@
+/* AUTO-SYNCED by miniapp/scripts/sync-knows-tokens.mjs. DO NOT HAND-EDIT.
+ * Source of truth: vue/RuoYi-Vue3/src/assets/styles/knows/tokens.css
+ * Rule: 1px = 2rpx (numeric px tokens only). Colors/rgba/duration/easing preserved.
+ * Brand primary locked to #145E63. Canvas alias --knows-bg-canvas added for M4.
+ * Pure static tokens; no dark theme output.
+ */
+:root {
+  /* ----- Layer 1: 原始色板 ----- */
+  --knows-color-white: #FFFFFF;
+  --knows-color-black: #000000;
+
+  /* 墨青品牌色阶 */
+  --knows-teal-50: #E8F3F2;
+  --knows-teal-100: #CBE5E3;
+  --knows-teal-200: #A6D2D0;
+  --knows-teal-500: #1B7379;
+  --knows-teal-600: #145E63;
+  --knows-teal-700: #0F4F53;
+  --knows-teal-800: #0B4145;
+  --knows-teal-900: #083539;
+  --knows-teal-dark: #2BA3AA;
+
+  /* 琥珀强调色阶 */
+  --knows-amber-50: #FBF1E3;
+  --knows-amber-100: #F5E1C6;
+  --knows-amber-300: #DCB789;
+  --knows-amber-500: #B96E12;
+  --knows-amber-700: #9A5B0C;
+  --knows-amber-800: #7E4A08;
+
+  /* 中性色阶 */
+  --knows-neutral-0: #FFFFFF;
+  --knows-neutral-25: #FAFBFC;
+  --knows-neutral-50: #F6F8F9;
+  --knows-neutral-75: #F4F6F7;
+  --knows-neutral-100: #EEF1F4;
+  --knows-neutral-200: #E5E9ED;
+  --knows-neutral-300: #CFD6DD;
+  --knows-neutral-400: #AAB4BE;
+  --knows-neutral-500: #74808C;
+  --knows-neutral-600: #6B7785;
+  --knows-neutral-700: #52606D;
+  --knows-neutral-800: #2B3440;
+  --knows-neutral-900: #1F2933;
+  --knows-neutral-950: #121A21;
+
+  /* 语义色阶 */
+  --knows-green-500: #17815A;
+  --knows-green-600: #126B4A;
+  --knows-green-50: #E6F4EE;
+  --knows-green-200: #B5DEC9;
+  --knows-red-500: #C0392B;
+  --knows-red-50: #FBEAE7;
+  --knows-red-200: #E8BBB5;
+  --knows-blue-500: #2C6BB0;
+  --knows-blue-50: #E8F0FA;
+  --knows-blue-200: #B9D0EA;
+
+  /* ----- Layer 1: 间距尺度 ----- */
+  --knows-space-0: 0rpx;
+  --knows-space-1: 8rpx;
+  --knows-space-2: 16rpx;
+  --knows-space-3: 24rpx;
+  --knows-space-4: 32rpx;
+  --knows-space-5: 40rpx;
+  --knows-space-6: 48rpx;
+  --knows-space-8: 64rpx;
+  --knows-space-10: 80rpx;
+  --knows-space-12: 96rpx;
+  --knows-space-16: 128rpx;
+
+  /* ----- Layer 1: 圆角尺度 ----- */
+  --knows-radius-xs: 8rpx;
+  --knows-radius-sm: 16rpx;
+  --knows-radius-md: 24rpx;
+  --knows-radius-lg: 32rpx;
+  --knows-radius-xl: 40rpx;
+  --knows-radius-pill: 1998rpx;
+  --knows-radius-circle: 50%;
+
+  /* ----- Layer 1: 阴影层级（静态 rgba） ----- */
+  --knows-shadow-xs: 0 2rpx 4rpx rgba(16, 24, 32, 0.04);
+  --knows-shadow-sm: 0 8rpx 24rpx rgba(16, 24, 32, 0.06);
+  --knows-shadow-md: 0 16rpx 48rpx rgba(16, 24, 32, 0.10);
+  --knows-shadow-lg: 0 32rpx 80rpx rgba(16, 24, 32, 0.14);
+
+  /* ----- Layer 1: 动效 ----- */
+  --knows-duration-fast: 120ms;
+  --knows-duration-base: 160ms;
+  --knows-duration-slow: 220ms;
+  --knows-ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* ----- Layer 1: 字体与字号 ----- */
+  --knows-font-family-base: "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+  --knows-font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --knows-font-xs: 24rpx;
+  --knows-font-sm: 26rpx;
+  --knows-font-base: 28rpx;
+  --knows-font-md: 32rpx;
+  --knows-font-lg: 36rpx;
+  --knows-font-xl: 40rpx;
+  --knows-font-2xl: 48rpx;
+  --knows-font-3xl: 60rpx;
+  --knows-font-weight-regular: 400;
+  --knows-font-weight-medium: 500;
+  --knows-font-weight-semibold: 600;
+  --knows-font-weight-bold: 700;
+  --knows-line-height: 1.5;
+  --knows-line-height-tight: 1.25;
+  --knows-line-height-relaxed: 1.7;
+
+  /* ----- Layer 2: 语义色 ----- */
+  --knows-color-primary: var(--knows-teal-600);
+  --knows-color-primary-hover: var(--knows-teal-700);
+  --knows-color-primary-active: var(--knows-teal-800);
+  --knows-color-primary-soft: var(--knows-teal-50);
+  --knows-color-primary-border: #B9D7D6;
+  --knows-color-primary-dark: var(--knows-teal-dark);
+  --knows-color-primary-rgb: 20, 94, 99;
+  --knows-color-primary-light-3: #5B8E92;
+  --knows-color-primary-light-5: #8AAFB1;
+  --knows-color-primary-light-7: #B9CFD0;
+  --knows-color-primary-light-8: #D0DFE0;
+  --knows-color-primary-light-9: #E8EFEF;
+  --knows-color-primary-dark-2: #104B4F;
+
+  --knows-color-accent: var(--knows-amber-500);
+  --knows-color-accent-ink: var(--knows-amber-700);
+  --knows-color-accent-soft: var(--knows-amber-50);
+  --knows-color-accent-border: #EBD3B3;
+
+  --knows-color-success: var(--knows-green-500);
+  --knows-color-success-ink: var(--knows-green-600);
+  --knows-color-success-soft: var(--knows-green-50);
+  --knows-color-success-border: var(--knows-green-200);
+  --knows-color-success-rgb: 23, 129, 90;
+  --knows-color-success-light-3: #5DA78C;
+  --knows-color-success-light-5: #8BC0AD;
+  --knows-color-success-light-7: #B9D9CE;
+  --knows-color-success-light-8: #D1E6DE;
+  --knows-color-success-light-9: #E8F2EF;
+  --knows-color-success-dark-2: #126748;
+
+  --knows-color-warning: var(--knows-amber-500);
+  --knows-color-warning-ink: var(--knows-amber-700);
+  --knows-color-warning-soft: var(--knows-amber-50);
+  --knows-color-warning-border: #EBD3B3;
+  --knows-color-warning-rgb: 185, 110, 18;
+  --knows-color-warning-light-3: #CE9A59;
+  --knows-color-warning-light-5: #DCB789;
+  --knows-color-warning-light-7: #EAD4B8;
+  --knows-color-warning-light-8: #F1E2D0;
+  --knows-color-warning-light-9: #F8F1E7;
+  --knows-color-warning-dark-2: #94580E;
+
+  --knows-color-danger: var(--knows-red-500);
+  --knows-color-danger-ink: var(--knows-red-500);
+  --knows-color-danger-soft: var(--knows-red-50);
+  --knows-color-danger-border: var(--knows-red-200);
+  --knows-color-danger-rgb: 192, 57, 43;
+  --knows-color-danger-light-3: #D3746B;
+  --knows-color-danger-light-5: #E09C95;
+  --knows-color-danger-light-7: #ECC4BF;
+  --knows-color-danger-light-8: #F2D7D5;
+  --knows-color-danger-light-9: #F9EBEA;
+  --knows-color-danger-dark-2: #9A2E22;
+
+  --knows-color-info: var(--knows-blue-500);
+  --knows-color-info-ink: var(--knows-blue-500);
+  --knows-color-info-soft: var(--knows-blue-50);
+  --knows-color-info-border: var(--knows-blue-200);
+  --knows-color-info-rgb: 44, 107, 176;
+  --knows-color-info-light-3: #6B97C8;
+  --knows-color-info-light-5: #96B5D8;
+  --knows-color-info-light-7: #C0D3E7;
+  --knows-color-info-light-8: #D5E1EF;
+  --knows-color-info-light-9: #EAF0F7;
+  --knows-color-info-dark-2: #23568D;
+
+  /* 文本 */
+  --knows-text-primary: var(--knows-neutral-900);
+  --knows-text-regular: var(--knows-neutral-800);
+  --knows-text-secondary: var(--knows-neutral-700);
+  --knows-text-tertiary: var(--knows-neutral-600);
+  --knows-text-placeholder: var(--knows-neutral-600);
+  --knows-text-disabled: #98A2AD;
+  --knows-text-inverse: var(--knows-color-white);
+  --knows-text-link: var(--knows-color-primary);
+
+  /* 表面与填充 */
+  --knows-surface: var(--knows-color-white);
+  --knows-surface-page: var(--knows-neutral-75);
+  --knows-bg-canvas: #F5F6F7;
+  --knows-surface-subtle: var(--knows-neutral-25);
+  --knows-surface-muted: var(--knows-neutral-50);
+  --knows-surface-soft: var(--knows-neutral-100);
+  --knows-fill: var(--knows-neutral-50);
+  --knows-fill-light: var(--knows-neutral-25);
+  --knows-fill-lighter: #FCFDFD;
+  --knows-fill-extra-light: #FDFEFE;
+  --knows-fill-dark: var(--knows-neutral-100);
+  --knows-fill-darker: var(--knows-neutral-200);
+  --knows-fill-blank: var(--knows-color-white);
+
+  /* 描边 */
+  --knows-border: var(--knows-neutral-200);
+  --knows-border-light: var(--knows-neutral-200);
+  --knows-border-lighter: var(--knows-neutral-100);
+  --knows-border-extra-light: var(--knows-neutral-75);
+  --knows-border-dark: var(--knows-neutral-300);
+  --knows-border-darker: var(--knows-neutral-400);
+  --knows-border-subtle: var(--knows-neutral-100);
+  --knows-border-strong: var(--knows-neutral-300);
+
+  /* 遮罩与浮层 */
+  --knows-mask-color: rgba(15, 23, 30, 0.45);
+  --knows-mask-color-extra-light: rgba(15, 23, 30, 0.12);
+  --knows-overlay-color: rgba(15, 23, 30, 0.45);
+  --knows-overlay-color-light: rgba(15, 23, 30, 0.38);
+  --knows-overlay-color-lighter: rgba(15, 23, 30, 0.35);
+
+  /* 语义化圆角别名 */
+  --knows-card-radius: var(--knows-radius-lg);
+  --knows-control-radius: var(--knows-radius-md);
+  --knows-dialog-radius: var(--knows-radius-xl);
+  --knows-drawer-radius: var(--knows-radius-xl);
+
+  /* ----- Layer 3: 组件与布局值 ----- */
+  --knows-topbar-h: 128rpx;
+  --knows-bottom-bar-h: 116rpx;
+  --knows-content-max-width: 2360rpx;
+  --knows-chat-read-width: 1640rpx;
+  --knows-control-h-sm: 64rpx;
+  --knows-control-h-md: 80rpx;
+  --knows-control-h-lg: 96rpx;
+  --knows-touch-min: 88rpx;
+  --knows-focus-ring: rgba(20, 94, 99, 0.28);
+  --knows-focus-ring-width: 4rpx;
+  --knows-focus-ring-offset: 4rpx;
+  --knows-safe-top: env(safe-area-inset-top, 0rpx);
+  --knows-safe-right: env(safe-area-inset-right, 0rpx);
+  --knows-safe-bottom: env(safe-area-inset-bottom, 0rpx);
+  --knows-safe-left: env(safe-area-inset-left, 0rpx);
+}
+
+/* 预留暗色主题空块：P0 不启用，C 端不输出深色样式 */
+[data-theme="dark"] {
+  /* 暗色语义映射将在后续管理后台批次按需启用 */
+}
