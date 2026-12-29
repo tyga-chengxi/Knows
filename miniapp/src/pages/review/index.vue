@@ -9,9 +9,9 @@
       </view>
 
       <view v-if="detailLoading" class="knows-card">
-        <view class="knows-skeleton sk-line sk-line--lg" />
-        <view class="knows-skeleton sk-line" />
-        <view class="knows-skeleton sk-line" />
+        <view class="knows-skeleton skeleton-line skeleton-line--lg" />
+        <view class="knows-skeleton skeleton-line" />
+        <view class="knows-skeleton skeleton-line" />
       </view>
 
       <view v-else-if="detailError" class="knows-card state-card">
@@ -686,8 +686,8 @@ onUnload(() => {
 
 .skeleton-list { display: flex; flex-direction: column; gap: 16rpx; margin-top: 20rpx; }
 .skeleton-row { height: 128rpx; width: 100%; }
-.sk-line { height: 28rpx; width: 100%; margin-top: 20rpx; }
-.sk-line--lg { height: 56rpx; width: 50%; margin-top: 0; }
+.skeleton-line { height: 28rpx; width: 100%; margin-top: 20rpx; }
+.skeleton-line--lg { height: 56rpx; width: 50%; margin-top: 0; }
 
 .state-card__title { display: block; font-size: 32rpx; font-weight: 600; color: #1F2933; }
 .state-card__desc { display: block; margin-top: 12rpx; font-size: 26rpx; color: #6B7785; line-height: 1.6; }
